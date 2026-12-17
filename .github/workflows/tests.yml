@@ -1,0 +1,47 @@
+name: Laravel adapter package
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {php: '8.3', laravel: '12', testbench: '10', database: sqlite, lowest: ''}
+          - {php: '8.5', laravel: '12', testbench: '10', database: pgsql, lowest: ''}
+          - {php: '8.3', laravel: '13', testbench: '11', database: sqlite, lowest: ''}
+          - {php: '8.5', laravel: '13', testbench: '11', database: pgsql, lowest: ''}
+          - {php: '8.6', laravel: '13', testbench: '11', database: sqlite, lowest: ''}
+          - {php: '8.3', laravel: '12', testbench: '10', database: sqlite, lowest: '--prefer-lowest'}
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: obfuscator
+          POSTGRES_PASSWORD: local-tests-only
+          POSTGRES_DB: obfuscator_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd 'pg_isready -U obfuscator -d obfuscator_test'
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DB_CONNECTION: ${{ matrix.database }}
+      DB_HOST: 127.0.0.1
+      DB_DATABASE: obfuscator_test
+      DB_USERNAME: obfuscator
+      DB_PASSWORD: local-tests-only
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: mbstring, gmp, pdo_sqlite, pdo_pgsql
+          coverage: none
+      # The matching core candidate must be published before this source CI can resolve it.
+      - run: composer require --no-update 'p5ych0/id-obfuscator:^1.1@RC'
+      - run: composer update --with 'laravel/framework:^${{ matrix.laravel }}.0' --with 'orchestra/testbench:^${{ matrix.testbench }}.0' ${{ matrix.lowest }} --prefer-stable --no-interaction --prefer-dist
+      - run: composer validate --strict
+      - run: composer test
+      - run: composer analyse

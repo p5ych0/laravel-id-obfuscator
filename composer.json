@@ -1,0 +1,73 @@
+{
+    "name": "p5ych0/laravel-id-obfuscator",
+    "description": "Explicit public integer IDs for Laravel models and scoped routes.",
+    "type": "library",
+    "license": "MIT",
+    "require": {
+        "php": "^8.3",
+        "php-64bit": "*",
+        "p5ych0/id-obfuscator": "^1.1",
+        "illuminate/contracts": "^12.0 || ^13.0",
+        "illuminate/support": "^12.0 || ^13.0",
+        "illuminate/database": "^12.0 || ^13.0",
+        "illuminate/console": "^12.0 || ^13.0",
+        "illuminate/routing": "^12.0 || ^13.0",
+        "illuminate/validation": "^12.0 || ^13.0",
+        "symfony/console": "^7.2 || ^8.0"
+    },
+    "require-dev": {
+        "orchestra/testbench": "^10.0 || ^11.0",
+        "phpunit/phpunit": "^11.5",
+        "phpstan/phpstan": "^2.1",
+        "sqids/sqids": "~0.5.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "P5ych0\\LaravelIdObfuscator\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "P5ych0\\LaravelIdObfuscator\\Tests\\": "tests/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "P5ych0\\LaravelIdObfuscator\\IdObfuscatorServiceProvider"
+            ]
+        },
+        "branch-alias": {
+            "dev-main": "1.1.x-dev"
+        }
+    },
+    "scripts": {
+        "test": "phpunit",
+        "analyse": "phpstan analyse --memory-limit=512M"
+    },
+    "config": {
+        "sort-packages": true
+    },
+    "authors": [
+        {
+            "name": "Kostiantyn Karnasevych",
+            "email": "constantine.karnacevych@gmail.com"
+        }
+    ],
+    "archive": {
+        "exclude": [
+            "/*",
+            "/.*",
+            "!/composer.json",
+            "!/LICENSE",
+            "!/README.md",
+            "!/CHANGELOG.md",
+            "!/MIGRATION.md",
+            "!/src",
+            "!/docs",
+            "!/config",
+            "!/lang",
+            "!/resources"
+        ]
+    }
+}

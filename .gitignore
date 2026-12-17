@@ -1,0 +1,6 @@
+/vendor/
+/composer.lock
+/composer.workspace.json
+/composer.workspace.lock
+/.*.cache
+/build/
