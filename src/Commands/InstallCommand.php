@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace P5ych0\LaravelIdObfuscator\Commands;
 
+use P5ych0\LaravelIdObfuscator\Configuration\EnvironmentConfiguration;
 use RuntimeException;
 
 final class InstallCommand extends ObfuscatorCommand
 {
-    protected $signature = 'obfuscator:install {--json}';
+    protected $signature = 'obfuscator:install {--from-env : Build configuration from the application environment file} {--json}';
     protected $description = 'Publish public ID configuration if it does not exist';
     protected function executeAction(): array
     {
@@ -16,10 +17,7 @@ final class InstallCommand extends ObfuscatorCommand
         if (file_exists($path) || is_link($path)) {
             return ['installed' => false, 'preserved' => true];
         }
-        $content = file_get_contents(__DIR__.'/../../config/id-obfuscator.php');
-        if ($content === false) {
-            throw new RuntimeException('Cannot read configuration template.');
-        }
+        $content = $this->configurationContent();
         if (!is_dir(dirname($path)) && !mkdir(dirname($path), 0755, true) && !is_dir(dirname($path))) {
             throw new RuntimeException('Cannot create configuration directory.');
         }
@@ -45,5 +43,22 @@ final class InstallCommand extends ObfuscatorCommand
             unlink($temporary);
         }
         return ['installed' => true, 'preserved' => false];
+    }
+
+    private function configurationContent(): string
+    {
+        if ($this->option('from-env')) {
+            if (!method_exists($this->laravel, 'environmentFilePath')) {
+                throw new RuntimeException('Application does not expose an environment file path.');
+            }
+
+            return EnvironmentConfiguration::render($this->laravel->environmentFilePath());
+        }
+        $content = file_get_contents(__DIR__.'/../../config/id-obfuscator.php');
+        if ($content === false) {
+            throw new RuntimeException('Cannot read configuration template.');
+        }
+
+        return $content;
     }
 }

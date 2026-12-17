@@ -23,7 +23,7 @@ final class DoctorCommand extends ObfuscatorCommand
         $models = $this->laravel->make(ModelProfiles::class);
         foreach ($registry->names() as $name) {
             $profile = $registry->profile($name);
-            foreach ([1, 42, $registry->describe($name)['max_id']] as $id) {
+            foreach (self::sampleIds($registry->describe($name)['max_id']) as $id) {
                 if ($profile->decode($profile->encode($id)) !== $id) {
                     throw new RuntimeException('Round trip failed.');
                 }
@@ -33,7 +33,7 @@ final class DoctorCommand extends ObfuscatorCommand
             foreach ($registry->describe($name)['versions'] as $version) {
                 $config['profiles'][$name]['current'] = $version;
                 $candidate = Registry::fromArray(['default' => $config['default'], 'profiles' => $config['profiles']]);
-                foreach ([1, 42, $candidate->describe($name)['max_id']] as $id) {
+                foreach (self::sampleIds($candidate->describe($name)['max_id']) as $id) {
                     $code = $candidate->profile($name)->encode($id);
                     if ($profile->decode($code) !== $id) {
                         throw new RuntimeException('Historical round trip failed.');
@@ -77,5 +77,11 @@ final class DoctorCommand extends ObfuscatorCommand
             }
         }
         return ['ok' => true, 'profiles' => $registry->names(), 'models' => count($models->all()), 'schema_checked' => (bool) $this->option('schema'), 'unchecked_bindings' => array_values(array_unique($unchecked))];
+    }
+
+    /** @return list<int> */
+    private static function sampleIds(int $maximum): array
+    {
+        return array_values(array_unique([1, min(42, $maximum), $maximum]));
     }
 }

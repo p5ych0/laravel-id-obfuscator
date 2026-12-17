@@ -6,14 +6,15 @@
     "require": {
         "php": "^8.3",
         "php-64bit": "*",
-        "p5ych0/id-obfuscator": "^1.1",
+        "p5ych0/id-obfuscator": "^1.1.0-rc.2",
         "illuminate/contracts": "^12.0 || ^13.0",
         "illuminate/support": "^12.0 || ^13.0",
         "illuminate/database": "^12.0 || ^13.0",
         "illuminate/console": "^12.0 || ^13.0",
         "illuminate/routing": "^12.0 || ^13.0",
         "illuminate/validation": "^12.0 || ^13.0",
-        "symfony/console": "^7.2 || ^8.0"
+        "symfony/console": "^7.2 || ^8.0",
+        "vlucas/phpdotenv": "^5.6"
     },
     "require-dev": {
         "orchestra/testbench": "^10.0 || ^11.0",

@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.1.0-rc.2
+
+- Add `obfuscator:install --from-env` for compact URL and configurable Feistel
+  settings, including explicit integer/boolean validation and cached-config use.
+- Preserve existing configuration and atomically publish complete validated
+  snapshots without modifying the environment or exposing unrelated values.
+- Document the core `serial-a3d7` printed-number profile: three uppercase
+  Latin letters, one space and seven digits, with IDs from 1 to 175760000000.
+- Verify facade/container access, command round trips, diagnostics, bounded
+  benchmarks and argument errors for this profile without database queries.
+- Add compact model-route integration and practical format-selection examples.
+- Add measured PCOV coverage and CardDeck-style README status badges.
+- Require core RC2 or later for these new examples; published
+  core `1.1.0-rc.1` does not include the three new drivers.
+
 ## 1.1.0 - Unreleased
 
 - Add bounded deterministic profile benchmarks with verified round trips and JSON measurements.
@@ -14,4 +29,6 @@
 - Add install, inspect, encode, decode and doctor commands with stable JSON/exit contracts.
 - Add SQLite/PostgreSQL Testbench integration and static analysis, including nested relationships, access restrictions, cache serialization and new-format version rollout/rollback.
 
-No package publication has occurred. UUIDv8 structured references belong to the separate core 1.1 phase. Former Laracrypt compatibility is out of scope.
+This is the adapter's first candidate release. UUIDv8 structured references belong to
+the separate core API. The old Laracrypt API is not preserved; the restored
+compact and Feistel algorithms have explicit configuration contracts.

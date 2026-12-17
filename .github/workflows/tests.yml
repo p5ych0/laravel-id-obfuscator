@@ -39,9 +39,66 @@ jobs:
           php-version: ${{ matrix.php }}
           extensions: mbstring, gmp, pdo_sqlite, pdo_pgsql
           coverage: none
-      # The matching core candidate must be published before this source CI can resolve it.
-      - run: composer require --no-update 'p5ych0/id-obfuscator:^1.1@RC'
+      # Resolve the public core candidate even before Packagist indexing completes.
+      - run: composer config repositories.id-obfuscator vcs https://github.com/p5ych0/id-obfuscator.git
+      - run: composer require --no-update 'p5ych0/id-obfuscator:^1.1.0-rc.2@RC'
       - run: composer update --with 'laravel/framework:^${{ matrix.laravel }}.0' --with 'orchestra/testbench:^${{ matrix.testbench }}.0' ${{ matrix.lowest }} --prefer-stable --no-interaction --prefer-dist
       - run: composer validate --strict
       - run: composer test
       - run: composer analyse
+  coverage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: mbstring, gmp, pdo_sqlite, dom, xml, xmlwriter
+          coverage: pcov
+      # Resolve the public core candidate even before Packagist indexing completes.
+      - run: composer config repositories.id-obfuscator vcs https://github.com/p5ych0/id-obfuscator.git
+      - run: composer require --no-update 'p5ych0/id-obfuscator:^1.1.0-rc.2@RC'
+      - run: composer update --with 'laravel/framework:^13.0' --with 'orchestra/testbench:^11.0' --prefer-stable --no-interaction --prefer-dist
+      - name: Run tests with source line coverage
+        run: |
+          mkdir -p build/coverage
+          php -d pcov.enabled=1 -d pcov.directory=src vendor/bin/phpunit \
+            --colors=never --coverage-filter src \
+            --coverage-clover build/coverage/clover.xml \
+            --coverage-html build/coverage/html \
+            --coverage-text=build/coverage/summary.txt \
+            --log-junit build/coverage/junit.xml
+      - name: Summarize tests and coverage
+        if: always()
+        env:
+          COVERAGE_REPORT: build/coverage
+          COVERAGE_ARTIFACT: laravel-id-obfuscator-coverage
+        run: |
+          python3 - <<'PYTHON'
+          import os
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          report = Path(os.environ["COVERAGE_REPORT"])
+          if not (report / "junit.xml").is_file() or not (report / "clover.xml").is_file():
+              raise SystemExit(0)
+          tests = ET.parse(report / "junit.xml").getroot().find("testsuite")
+          metrics = ET.parse(report / "clover.xml").getroot().find("project/metrics")
+          covered = int(metrics.attrib["coveredstatements"])
+          total = int(metrics.attrib["statements"])
+          percentage = 100 * covered / total if total else 0
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as output:
+              output.write("## Tests and coverage\n\n| Metric | Result |\n| --- | --- |\n")
+              for key in ("tests", "assertions", "failures", "errors", "skipped"):
+                  output.write(f"| {key.title()} | {tests.attrib[key]} |\n")
+              output.write(f"| Line coverage | {percentage:.2f}% ({covered}/{total}) |\n\n")
+              output.write(f"Download the `{os.environ['COVERAGE_ARTIFACT']}` artifact for HTML, Clover, JUnit and text reports.\n")
+          PYTHON
+      - name: Upload coverage reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: laravel-id-obfuscator-coverage
+          path: build/coverage/
+          if-no-files-found: ignore
+          retention-days: 14

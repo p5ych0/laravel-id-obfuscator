@@ -1,9 +1,96 @@
-# Changing new-format versions
+# Format changes and rollback
 
-1. Add a reader version without changing existing version settings. For Sqids install the supported `sqids/sqids:~0.5.0`, mbstring, and GMP or BCMath on CLI, HTTP and worker runtimes. Keep the old version as `current`. Deploy every reader, rebuild configuration caches, restart workers and run `obfuscator:doctor` before switching writers.
-2. Change `current` only after all readers accept both versions. Rebuild configuration caches and restart workers. Monitor aggregate errors without logging raw codes. Tenant and Policy rules must be identical for both forms.
-3. To roll back writing, restore the previous `current` while retaining every reader and dependency needed for codes already issued. Do not roll back to a build that cannot read the newer format. The integration suite tests reader-first deployment, new writes and writer rollback.
+Keep the settings used for every issued code. Changing the writer is safe only
+when all readers know how to interpret both old and new codes. The migration
+mechanism depends on whether the format carries a version marker.
 
-Profile names, prefixes, tags and all existing version options must remain stable. Serial slots cannot be reused. Do not automatically redirect decoded URLs: signed URLs must be checked against their original bytes, and authorization must precede any application-directed redirect.
+## Versioned URL and checksummed serial profiles
 
-This package is a new API. Migration from former Laracrypt formats and APIs is outside its scope.
+For example, an `orders` profile with prefix `ord`, tag `1` and version `1`
+`radix-f1` writes order 42 as `ord_1_0498N2nk5qABTh`. Adding version `2` with
+`sqids`, `min_length: 8` and `blocklist: []` allows the same profile to read
+`ord_2_cYuiauwM` before it starts writing that form.
+
+1. Add the reader without changing existing version settings or `current`. For
+   Sqids, install `sqids/sqids:~0.5.0`, mbstring, and GMP or BCMath on every CLI,
+   HTTP and worker runtime. Deploy every reader, rebuild configuration caches,
+   restart workers and run `obfuscator:doctor` before switching writers.
+2. Change `current` only after every reader accepts both versions. Rebuild
+   configuration caches and restart workers. Monitor aggregate errors without
+   logging raw codes. Keep identical tenant scopes and authorization policies for
+   both forms. New links now contain `ord_2_cYuiauwM`; the version-1 link still
+   resolves order 42.
+3. To roll back writing, restore the previous `current` while retaining every
+   reader and dependency needed for codes already issued. Do not roll back to a
+   build that cannot read the newer format. The integration suite tests this
+   reader-first deployment, new writes and writer rollback.
+
+Profile names, prefixes, tags and existing version options must remain stable.
+For `serial-f1`, allocate a new serial slot to a new version; do not reuse slots
+that have identified issued numbers. A profile cannot mix URL and serial drivers.
+
+## Compact URLs and bare serials
+
+`short-url`, `serial-a3d7` and `serial-feistel` carry no version marker. Each uses
+only version `1`, and a profile cannot mix any of them with versioned readers.
+Do not add a Sqids version to a compact profile, or change its alphabet,
+multiplier or offset in place. Do not change an issued Feistel profile's key,
+mask or letter/numeric mode.
+
+For example, `/orders/E09` identifies order 42 with the original compact settings,
+whereas a separate versioned profile produces `ord_1_0498N2nk5qABTh`. If an
+application needs both forms, keep the old URL endpoint and decoder, and introduce
+an explicitly selected endpoint/profile for the new form. The standard model
+mapping selects one URL profile for an exact model class; it does not provide an
+automatic chain of old decoders. An additional application endpoint must decode
+with the chosen profile, query through the existing scopes, and authorize the
+resolved model. Never try unrelated decoders until one returns an ID.
+
+Compact profiles may intentionally share settings: order 42 and project 42 can
+both be `E09`. Route context supplies the model identity. Likewise, the printed
+values `AXQ 2227521` (`serial-a3d7`) and `DAP 3146072` (`serial-feistel` defaults)
+both represent ID 42 but use different algorithms. Their identical layouts
+cannot tell a reader which algorithm to select. Preserve that choice in the
+application's document/workflow context.
+
+Before changing a bare format, define how old and new input will be distinguished,
+deploy that routing/workflow boundary, and retain the original decoder for as
+long as its codes remain valid. Rolling back must preserve both paths if either
+has issued codes.
+
+## Environment installation is a snapshot
+
+`obfuscator:install --from-env` reads the application-selected environment file,
+resolves supported settings, validates them and writes literal PHP configuration.
+It creates a `public` compact profile and a `tickets` Feistel profile, with no
+implicit model mappings. A plain `obfuscator:install` uses the versioned template
+instead. Neither mode overwrites an existing configuration file.
+
+Changing `.env` and rerunning the command does not update an installed snapshot.
+Review a separate configuration for a new profile or installation; do not remove
+live configuration merely to force regeneration. After a reviewed configuration
+change, rebuild Laravel's configuration cache and restart long-running workers.
+Keep a copy of the exact settings that generated existing codes.
+
+## Restored original formats
+
+The `short-url` driver restores the original alphabet/multiplier/offset algorithm,
+and `serial-feistel` restores configurable Feistel key/mask processing. The
+current serial presentation follows the requested `AAA 9999999` layout or fixed
+width decimal mode. These supported drivers are not a general compatibility
+layer for every former Laracrypt API or historical spelling.
+
+Before adopting them in an application with issued identifiers, verify actual
+stored samples and range boundaries against the old application. The new compact
+implementation uses exact integer arithmetic and strict canonical decoding;
+old floating-point behavior or permissive parsing is not preserved. Keep an
+explicit application reader wherever already-issued values need different
+interpretation. There is no implicit fallback to the former codebase.
+
+## Signed links and authorization
+
+The package never automatically redirects a decoded URL to a newly encoded one.
+A signed URL must be verified against its original bytes. Resolve the resource
+through its normal tenant/relationship scopes and check authorization before any
+application-directed redirect. Re-encoding an ID does not renew a signature or
+grant access.
