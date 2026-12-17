@@ -45,6 +45,9 @@ jobs:
       - run: composer update --with 'laravel/framework:^${{ matrix.laravel }}.0' --with 'orchestra/testbench:^${{ matrix.testbench }}.0' ${{ matrix.lowest }} --prefer-stable --no-interaction --prefer-dist
       - run: composer validate --strict
       - run: composer test
+      - name: Use current static analysis after minimum-dependency tests
+        if: matrix.lowest != ''
+        run: composer update phpstan/phpstan --with 'phpstan/phpstan:^2.4' --no-interaction --prefer-dist
       - run: composer analyse
   coverage:
     runs-on: ubuntu-latest
