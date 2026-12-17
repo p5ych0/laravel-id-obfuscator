@@ -52,21 +52,20 @@ middleware and does not rewrite every model's JSON. Encoding algorithms live in
 - `p5ych0/id-obfuscator:^1.1.0-rc.2`; RC2 or later is required for the new formats.
 - Sqids is optional; the default format requires no GMP or BCMath.
 
-Install the **1.1.0-rc.2 prerelease** from the public GitHub repositories while
-Packagist registration is pending. Allow both candidate packages explicitly:
+Install the **1.1.0-rc.2 prerelease** from Packagist. Name both candidate packages
+explicitly in the consuming application to allow the prerelease core dependency
+without lowering the application's minimum stability:
 
 ```sh
-composer config repositories.id-obfuscator vcs https://github.com/p5ych0/id-obfuscator.git
-composer config repositories.laravel-id-obfuscator vcs https://github.com/p5ych0/laravel-id-obfuscator.git
 composer require p5ych0/id-obfuscator:1.1.0-rc.2 p5ych0/laravel-id-obfuscator:1.1.0-rc.2
 php artisan obfuscator:install
 ```
 
 The `short-url`, `serial-a3d7`, `serial-feistel` and environment-installer examples
-require RC2 or later; the published core `1.1.0-rc.1` does not include them. The
-VCS settings above belong to the consuming application. After a stable release
-is indexed on Packagist, ordinary `composer require p5ych0/laravel-id-obfuscator:^1.1`
-needs no VCS override or explicit core requirement. No private repository path
+require RC2 or later; the published core `1.1.0-rc.1` does not include them.
+No custom repository is required. After a stable release is published, ordinary
+`composer require p5ych0/laravel-id-obfuscator:^1.1` needs no explicit core
+requirement. No private repository path
 or forced development stability is embedded in the package manifest.
 
 Laravel discovers the provider automatically. `obfuscator:install` creates
