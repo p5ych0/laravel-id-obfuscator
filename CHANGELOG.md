@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.2.0 - 2026-12-18
+
+- Document the two installation paths, numeric-looking compact codes and scoped routes.
+  Update Composer metadata.
+- Detect standard binding to a computed `public_id` without `UsesPublicRouteKey`.
+  Report custom resolvers as unchecked without calling them.
+- Respect a selected environment file when configuration is cached.
+- Support `install --short-url` and one-time compact overrides, shuffling and
+  prime selection for new installations. Preserve existing snapshots.
+- Verify Sqids runtime failure handling and forward serial metadata from the installed core.
+- Exercise Octane worker isolation with warm profile singletons on Laravel 12 and 13.
+
 ## 1.1.0 - 2026-12-18
 
 - Publish the first stable release and require the stable core `^1.1`.

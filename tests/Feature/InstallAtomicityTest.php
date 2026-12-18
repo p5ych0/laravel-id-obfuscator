@@ -91,4 +91,23 @@ final class InstallAtomicityTest extends TestCase
         self::assertSame(0, Artisan::call('obfuscator:install', ['--json' => true]));
         self::assertTrue(json_decode(Artisan::output(), true, flags: JSON_THROW_ON_ERROR)['installed']);
     }
+
+    public function testGeneratorFailureIsSafeAndExistingFilesSkipTheGenerator(): void
+    {
+        require __DIR__ . '/../Fixtures/failing-random.php';
+        $path = config_path('id-obfuscator.php');
+        $args = ['--short-url' => true, '--multiplier' => 'prime', '--json' => true];
+        self::assertSame(1, Artisan::call('obfuscator:install', $args));
+        self::assertSame(1, json_decode(Artisan::output(), true, flags: JSON_THROW_ON_ERROR)['status']);
+        self::assertFileDoesNotExist($path);
+        self::assertSame([], glob($this->temporaryDirectory . '/.id-obfuscator-*'));
+        self::assertSame(0, Artisan::call('obfuscator:install'));
+        $original = hash_file('sha256', $path);
+        self::assertSame(0, Artisan::call('obfuscator:install', $args));
+        self::assertSame(
+            ['installed' => false, 'preserved' => true],
+            json_decode(Artisan::output(), true, flags: JSON_THROW_ON_ERROR),
+        );
+        self::assertSame($original, hash_file('sha256', $path));
+    }
 }

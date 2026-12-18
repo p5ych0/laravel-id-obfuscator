@@ -6,6 +6,7 @@ namespace P5ych0\LaravelIdObfuscator\Commands;
 
 use P5ych0\IdObfuscator\Exception\InvalidValue;
 use P5ych0\IdObfuscator\Radix\Alphabet;
+use P5ych0\LaravelIdObfuscator\Configuration\CompactGenerator;
 
 final class GenerateAlphabetCommand extends ObfuscatorCommand
 {
@@ -20,11 +21,7 @@ final class GenerateAlphabetCommand extends ObfuscatorCommand
             '62' => Alphabet::BASE62,
             default => throw new InvalidValue('base: expected 32, 58 or 62.'),
         };
-        for ($index = strlen($characters) - 1; $index > 0; --$index) {
-            $swap = random_int(0, $index);
-            [$characters[$index], $characters[$swap]] = [$characters[$swap], $characters[$index]];
-        }
-        $alphabet = Alphabet::fromString($characters);
+        $alphabet = (new CompactGenerator())->shuffle(Alphabet::fromString($characters));
 
         return ['alphabet' => $alphabet->characters, 'base' => $alphabet->base];
     }

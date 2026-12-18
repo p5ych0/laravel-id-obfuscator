@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use P5ych0\IdObfuscator\Bridge\Sqids\SqidsSequenceCodec;
+use P5ych0\IdObfuscator\Registry;
 use P5ych0\LaravelIdObfuscator\Rules\PublicIdExists;
 use P5ych0\LaravelIdObfuscator\Rules\ValidPublicId;
 use P5ych0\LaravelIdObfuscator\Tests\Fixtures\Order;
@@ -36,6 +37,27 @@ final class SqidsFailureRoutesTest extends TestCase
     }
 
     public function testBlockedCodeFailsValidationAndBindingWithoutSqlOrServerError(): void
+    {
+        $this->assertRejected();
+    }
+
+    public function testRuntimeBlocklistFailureRetainsValidationHttpAndCliContracts(): void
+    {
+        $jit = ini_set('pcre.jit', '0');
+        $limit = ini_get('pcre.backtrack_limit');
+        try {
+            config(['id-obfuscator.profiles.orders.versions.2.blocklist' => array_fill(0, 400, 'cYuM')]);
+            $profile = app(Registry::class)->profile('orders');
+            self::assertSame($this->blockedCode, $profile->encode(42));
+            ini_set('pcre.backtrack_limit', '200');
+            $this->assertRejected();
+        } finally {
+            ini_set('pcre.backtrack_limit', $limit);
+            ini_set('pcre.jit', $jit);
+        }
+    }
+
+    private function assertRejected(): void
     {
         DB::enableQueryLog();
         DB::flushQueryLog();

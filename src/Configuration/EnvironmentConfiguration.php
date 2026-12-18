@@ -12,14 +12,74 @@ use Dotenv\Repository\Adapter\PutenvAdapter;
 use Dotenv\Repository\Adapter\ServerConstAdapter;
 use Dotenv\Repository\RepositoryBuilder;
 use P5ych0\IdObfuscator\Exception\InvalidConfiguration;
+use P5ych0\IdObfuscator\Exception\InvalidValue;
+use P5ych0\IdObfuscator\Radix\Alphabet;
 use P5ych0\IdObfuscator\Registry;
+use SensitiveParameter;
 
-/** @internal Builds a validated configuration snapshot without changing environment state. */
-final class EnvironmentConfiguration
+/** @internal A new instance is built for each installation, never held by the registry. */
+final readonly class EnvironmentConfiguration
 {
     private const DEFAULT_ALPHABET = 'CB1Aqayku37HspzE8olFgmxvjhdDw04962frcnbet5i';
 
-    public static function render(string $environmentFile): string
+    /** @param array<string, string|null>|null $values */
+    private function __construct(private ?array $values, private CompactOptions $options)
+    {
+    }
+
+    public static function render(?string $environmentFile, ?CompactOptions $options = null): string
+    {
+        $values = $environmentFile === null ? null : self::read($environmentFile);
+        $snapshot = new self($values, $options ?? CompactOptions::defaults());
+
+        return $snapshot->contents();
+    }
+
+    private function contents(): string
+    {
+        $profiles = ['public' => ['current' => 1, 'versions' => [1 => $this->compact()]]];
+        if ($this->values !== null) {
+            $tickets = ['driver' => 'serial-feistel', ...$this->feistel()];
+            $profiles['tickets'] = ['current' => 1, 'versions' => [1 => $tickets]];
+        }
+        $config = ['default' => 'public', 'profiles' => $profiles, 'models' => []];
+        Registry::fromArray(['default' => 'public', 'profiles' => $profiles]);
+
+        return "<?php\n\ndeclare(strict_types=1);\n\nreturn " . var_export($config, true) . ";\n";
+    }
+
+    /** @return array{driver: string, alphabet: string, multiplier: int, offset: int} */
+    private function compact(): array
+    {
+        $generator = new CompactGenerator();
+        $alphabet = $this->options->alphabet
+            ?? Alphabet::fromString($this->value('OBFUSCATOR_CHARS', self::DEFAULT_ALPHABET));
+        $multiplier = $this->options->multiplier ?? $this->integer('OBFUSCATOR_SIMPLE', '47');
+        $offset = $this->options->offset ?? $this->integer('OBFUSCATOR_ADD', '2341');
+
+        if ($multiplier === 'prime') {
+            $multiplier = $generator->multiplier($alphabet);
+        }
+        if ($offset === 'prime') {
+            $offset = $generator->offset();
+        }
+        if (
+            ($this->options->multiplier !== null || $this->options->offset !== null)
+            && $multiplier > 0 && $offset > PHP_INT_MAX - $multiplier
+        ) {
+            throw new InvalidValue('The selected parameters leave no room for an ID.');
+        }
+
+        return [
+            'driver' => 'short-url',
+            'alphabet' => ($this->options->shuffle ? $generator->shuffle($alphabet) : $alphabet)->characters,
+            'multiplier' => $multiplier,
+            'offset' => $offset,
+        ];
+    }
+
+    /** @return array<string, string|null> */
+    private static function read(string $environmentFile): array
     {
         if (!is_file($environmentFile) || !is_readable($environmentFile)) {
             throw new InvalidConfiguration('A readable application environment file is required.');
@@ -28,37 +88,18 @@ final class EnvironmentConfiguration
         if ($content === false) {
             throw new InvalidConfiguration('Cannot read the application environment file.');
         }
-        $values = self::parse($content);
-        $config = [
-            'default' => 'public',
-            'profiles' => [
-                'public' => ['current' => 1, 'versions' => [1 => [
-                    'driver' => 'short-url',
-                    'alphabet' => self::value($values, 'OBFUSCATOR_CHARS', self::DEFAULT_ALPHABET),
-                    'multiplier' => self::integer(self::value($values, 'OBFUSCATOR_SIMPLE', '47')),
-                    'offset' => self::integer(self::value($values, 'OBFUSCATOR_ADD', '2341')),
-                ]]],
-                'tickets' => ['current' => 1, 'versions' => [1 => [
-                    'driver' => 'serial-feistel',
-                    ...self::feistel($values),
-                ]]],
-            ],
-            'models' => [],
-        ];
-        Registry::fromArray(['default' => $config['default'], 'profiles' => $config['profiles']]);
 
-        return "<?php\n\ndeclare(strict_types=1);\n\nreturn ".var_export($config, true).";\n";
+        return self::parse($content);
     }
 
     /**
-     * @param array<string, string|null> $values
      * @return array{key: int, mask: int, letters: bool, letter_count: int, digit_count: int}
      */
-    private static function feistel(array $values): array
+    private function feistel(): array
     {
-        $letters = self::boolean(self::value($values, 'FEISTEL_MODE', 'true'));
-        $letterCount = self::integer(self::value($values, 'FEISTEL_LETTER_COUNT', '3'));
-        $digitCount = self::integer(self::value($values, 'FEISTEL_DIGIT_COUNT', '7'));
+        $letters = self::boolean($this->value('FEISTEL_MODE', 'true'));
+        $letterCount = $this->integer('FEISTEL_LETTER_COUNT', '3');
+        $digitCount = $this->integer('FEISTEL_DIGIT_COUNT', '7');
         $defaultMask = $letters ? match ([$letterCount, $digitCount]) {
             [2, 6] => '0x3FFF',
             [2, 7] => '0xFFFF',
@@ -68,8 +109,8 @@ final class EnvironmentConfiguration
         } : '0x3FFFF';
 
         return [
-            'key' => self::integer(self::value($values, 'FEISTEL_KEY', '0xDC1FA093'), true),
-            'mask' => self::integer(self::value($values, 'FEISTEL_MASK', $defaultMask), true),
+            'key' => $this->integer('FEISTEL_KEY', '0xDC1FA093', true),
+            'mask' => $this->integer('FEISTEL_MASK', $defaultMask, true),
             'letters' => $letters,
             'letter_count' => $letterCount,
             'digit_count' => $digitCount,
@@ -77,7 +118,7 @@ final class EnvironmentConfiguration
     }
 
     /** @return array<string, string|null> */
-    private static function parse(string $content): array
+    private static function parse(#[SensitiveParameter] string $content): array
     {
         $repository = RepositoryBuilder::createWithNoAdapters()
             ->addReader(PutenvAdapter::class)
@@ -90,14 +131,17 @@ final class EnvironmentConfiguration
         return (new Loader())->load($repository, (new Parser())->parse($content));
     }
 
-    /** @param array<string, string|null> $values */
-    private static function value(array $values, string $name, string $default): string
+    private function value(string $name, string $default): string
     {
+        // An empty file accepts process overrides. Standalone compact mode imports nothing.
+        if ($this->values === null) {
+            return $default;
+        }
         $process = getenv($name);
         if ($process !== false) {
             return $process;
         }
-        foreach ([$_SERVER, $_ENV, $values] as $source) {
+        foreach ([$_SERVER, $_ENV, $this->values] as $source) {
             if (array_key_exists($name, $source)) {
                 if (!is_string($source[$name])) {
                     throw new InvalidConfiguration('Environment parameters must be strings.');
@@ -110,25 +154,9 @@ final class EnvironmentConfiguration
         return $default;
     }
 
-    private static function integer(string $value, bool $hexadecimal = false): int
+    private function integer(string $name, string $default, bool $hexadecimal = false): int
     {
-        $base = 10;
-        if ($hexadecimal && preg_match('/\A0x[0-9a-fA-F]+\z/', $value) === 1) {
-            $base = 16;
-            $value = strtolower(substr($value, 2));
-        } elseif (preg_match('/\A(?:0|[1-9][0-9]*)\z/', $value) !== 1) {
-            throw new InvalidConfiguration('Expected a canonical nonnegative integer parameter.');
-        }
-        $number = 0;
-        foreach (str_split($value) as $character) {
-            $digit = strpos('0123456789abcdef', $character);
-            if ($digit === false || $number > intdiv(PHP_INT_MAX - $digit, $base)) {
-                throw new InvalidConfiguration('Integer environment parameter is out of range.');
-            }
-            $number = $number * $base + $digit;
-        }
-
-        return $number;
+        return IntegerParameter::parse($this->value($name, $default), $hexadecimal);
     }
 
     private static function boolean(string $value): bool

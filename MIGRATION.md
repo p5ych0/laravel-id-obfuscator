@@ -1,5 +1,13 @@
 # Format changes and rollback
 
+## Keeping existing numeric links
+
+With the README compact settings, keep the old `/orders/157` route for numeric
+order 157. Use a separate path for new compact links. `/orders/p/157` opens
+order 458 and `/orders/p/1pl` opens order 157. The route selects one reader.
+Preserve case and leading zeros, and check scopes and authorization for both
+paths. Applications already using compact links can keep their existing paths.
+
 ## From RC3 to stable 1.1.0
 
 Canonical codes and configuration fields remain unchanged. The stable adapter

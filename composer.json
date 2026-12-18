@@ -1,6 +1,7 @@
 {
     "name": "p5ych0/laravel-id-obfuscator",
-    "description": "Explicit public integer IDs for Laravel models and scoped routes.",
+    "description": "Public IDs for Laravel Eloquent with scoped route model binding, validation and Artisan commands. Keep integer primary keys.",
+    "keywords": ["laravel", "eloquent", "public-id", "id-obfuscation", "obfuscation", "short-ids", "route-model-binding", "scoped-bindings", "route-key", "sqids", "validation", "artisan"],
     "type": "library",
     "license": "MIT",
     "require": {

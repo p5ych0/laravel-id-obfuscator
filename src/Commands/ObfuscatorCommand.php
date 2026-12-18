@@ -6,6 +6,7 @@ namespace P5ych0\LaravelIdObfuscator\Commands;
 
 use Illuminate\Console\Command;
 use P5ych0\IdObfuscator\Exception\{InvalidCode, InvalidValue, UnknownProfile};
+use P5ych0\LaravelIdObfuscator\Exception\EnvironmentSelectionFailure;
 use P5ych0\LaravelIdObfuscator\Exception\UnsupportedModelKey;
 use Symfony\Component\Console\Exception\InvalidArgumentException as ConsoleInvalidArgument;
 use Symfony\Component\Console\Exception\InvalidOptionException;
@@ -56,6 +57,9 @@ abstract class ObfuscatorCommand extends Command
     {
         // Do not echo exception messages: callbacks and database errors may contain model data.
         $message = $status === 2 ? 'Invalid argument or public ID.' : 'Environment or configuration check failed.';
+        if ($error instanceof EnvironmentSelectionFailure) {
+            $message = EnvironmentSelectionFailure::DIAGNOSTIC;
+        }
         if ($json) {
             $this->output->writeln(json_encode([
                 'error' => $message,

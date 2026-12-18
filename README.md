@@ -1,12 +1,95 @@
 # Laravel ID Obfuscator
 
 [![Tests](https://github.com/p5ych0/laravel-id-obfuscator/actions/workflows/tests.yml/badge.svg)](https://github.com/p5ych0/laravel-id-obfuscator/actions/workflows/tests.yml)
-[![Verified line coverage](https://img.shields.io/badge/verified_line_coverage-94.17%25-brightgreen)](#tests-and-coverage)
+[![Verified line coverage](https://img.shields.io/badge/verified_line_coverage-95.01%25-brightgreen)](#tests-and-coverage)
 [![PHP](https://img.shields.io/badge/PHP-8.3%2B-777BB4)](https://www.php.net/)
 [![Laravel](https://img.shields.io/badge/Laravel-12%20%7C%2013-FF2D20)](https://laravel.com/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
+> **Warning. Some `short-url` codes look exactly like numeric IDs.** With the settings in this README, `"157"` decodes to order 458. If `/orders/157` used to open order 157, reusing that path for compact codes could open a different order. Keep existing numeric URLs and compact codes on separate paths when both are in use. Preserve case and leading zeros. The route determines the profile because `short-url` carries no type or version marker.
+
+[Packagist](https://packagist.org/packages/p5ych0/laravel-id-obfuscator) · [PHP core](https://github.com/p5ych0/id-obfuscator)
+
 **Public URLs and API IDs for Eloquent, without replacing your integer keys.**
+
+## Requirements and installation
+
+Use 64-bit PHP 8.3+ with Laravel 12 or 13 and matching Illuminate component
+versions. Composer installs `p5ych0/id-obfuscator:^1.1` automatically.
+The default format works without Sqids, GMP or BCMath.
+
+```sh
+composer require p5ych0/laravel-id-obfuscator:^1.1
+```
+
+Laravel discovers the provider automatically. Choose **one** setup below for a
+fresh application. Both are available in 1.1.0 and preserve any existing
+`config/id-obfuscator.php`. Running the other command later cannot switch formats.
+Neither edits `.env`, generates keys or creates migrations. The default template
+is also available through `vendor:publish --tag=id-obfuscator-config`.
+
+### Option 1. Versioned links
+
+```sh
+php artisan obfuscator:install
+php artisan obfuscator:encode public 42
+```
+
+The `public` profile uses `radix-f1`, prefix `pub`, tag 1 and version 1.
+Order 42 becomes `pub_1_0492SWh6owAfZT`. The example `ord_1_0498N2nk5qABTh`
+belongs to the separate [orders profile](#versioned-model-urls) with prefix `ord`.
+
+### Option 2. Compact links and printed tickets
+
+Use a readable application `.env` file with the [settings below](#install-configuration-from-env)
+or omit those variables for the defaults. **Some compact codes are all digits.**
+Keep old numeric links on their own path.
+
+```sh
+php artisan obfuscator:install --from-env
+php artisan obfuscator:encode public 42
+```
+
+With the defaults, `public` uses `short-url` and returns `E09`. The separate
+`tickets` profile uses `serial-feistel` and generates `DAP 3146072` for ID 42.
+For a cached application, rebuild the configuration cache after installation
+and again after editing the model map, before checking the result.
+
+### Bind an order in either setup
+
+Both installers leave the model map empty. In `config/id-obfuscator.php` keep
+the generated profiles and set the `models` entry to
+`'models' => [App\Models\Order::class => 'public'],`. Use both traits on
+[the Order model](#2-opt-in-on-the-models). For an application with an existing
+order 42 and a registered `OrderPolicy`, add this route in `routes/web.php`.
+
+```php
+use App\Models\Order;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Route;
+
+Route::get('/orders/p/{order}', static function (Order $order): array {
+    Gate::authorize('view', $order);
+
+    return ['id' => $order->toPublicId()];
+})->middleware('auth')->name('orders.public');
+```
+
+Generate a relative URL from the model in your application.
+
+```php
+use App\Models\Order;
+
+$order = Order::findOrFail(42);
+$path = route('orders.public', ['order' => $order], false);
+assert($path === '/orders/p/' . $order->toPublicId());
+```
+
+The paths are `/orders/p/pub_1_0492SWh6owAfZT` and `/orders/p/E09` respectively.
+Keep tenant scopes and policy checks in both cases. Obfuscation grants no access.
+See [one-time installer options](#one-time-installer-options) for the new options in 1.2.0.
+
+## Overview
 
 `p5ych0/laravel-id-obfuscator` connects compact and versioned public identifiers to Laravel
 models, routes, validation and Artisan. Your database continues to use ordinary
@@ -16,7 +99,7 @@ integer keys. Your application can expose codes such as:
 /projects/qvj/orders/E09
 ```
 
-That URL identifies project **7** and order **42** with the example configuration
+That URL identifies project **7** and order **42** with the scoped example configuration
 below. Laravel still resolves real models, scopes the order through its project
 relationship and runs the application's authorization policy.
 
@@ -45,102 +128,6 @@ middleware and does not rewrite every model's JSON. Encoding algorithms live in
 > Keep tenant/global scopes and authorization policies. Use signed or random
 > tokens for expiring invitations and password resets.
 
-## Requirements and installation
-
-- PHP **8.3+**, 64-bit.
-- Laravel **12 or 13** with matching Illuminate component major versions.
-- Requires `p5ych0/id-obfuscator:^1.1`, installed automatically.
-- Sqids is optional; the default format requires no GMP or BCMath.
-
-Install the **1.1 stable release** from Packagist:
-
-```sh
-composer require p5ych0/laravel-id-obfuscator:^1.1
-php artisan obfuscator:install
-```
-
-The compatible stable core is installed transitively. No custom repository,
-explicit core requirement or prerelease stability setting is needed. All examples
-below, including environment installation and all four Feistel layouts, are
-included in 1.1.0. Existing canonical candidate outputs are preserved.
-
-Laravel discovers the provider automatically. `obfuscator:install` creates
-configuration only when the file is absent. It does not edit `.env`, generate keys
-or create migrations. Publishing with `vendor:publish --tag=id-obfuscator-config`
-is also supported.
-
-### Install configuration from .env
-
-For an application that keeps its short-URL alphabet and Feistel settings in
-`.env`, use the environment installer with the original setting names:
-
-```dotenv
-OBFUSCATOR_CHARS="CB1Aqayku37HspzE8olFgmxvjhdDw04962frcnbet5i"
-OBFUSCATOR_SIMPLE=47
-OBFUSCATOR_ADD=2341
-FEISTEL_KEY=0xDC1FA093
-FEISTEL_MASK=0x3FFFF
-FEISTEL_MODE=true
-FEISTEL_LETTER_COUNT=3
-FEISTEL_DIGIT_COUNT=7
-```
-
-```sh
-php artisan obfuscator:install --from-env --json
-```
-
-The command creates `config/id-obfuscator.php` with a `public` short-URL profile,
-a `tickets` Feistel profile and an empty model map. Map application models
-explicitly before enabling route binding. With these defaults, ID 42 becomes
-`E09` for the compact URL or `DAP 3146072` for the printed serial. Both this
-installer and the manual quick start select the configurable `serial-feistel`
-driver for printed tickets.
-
-| Environment setting | Meaning |
-|---|---|
-| `OBFUSCATOR_CHARS` | Ordered, unique URL-safe alphabet |
-| `OBFUSCATOR_SIMPLE` | Positive integer multiplier for the short URL |
-| `OBFUSCATOR_ADD` | Nonnegative integer offset for the short URL |
-| `FEISTEL_KEY` | Unsigned 32-bit Feistel key, subject to the mask's minimum |
-| `FEISTEL_MASK` | Consecutive low one bits; must fit the selected printed layout; if omitted, the table below selects a safe default |
-| `FEISTEL_MODE` | `true` for letters and digits; `false` for fixed-width decimal output |
-| `FEISTEL_LETTER_COUNT` | `2` or `3`; default `3` |
-| `FEISTEL_DIGIT_COUNT` | `6` or `7`; default `7` |
-
-When letter mode is enabled and `FEISTEL_MASK` is absent, installation selects the
-largest supported Feistel mask whose entire output domain fits the chosen layout:
-
-| Layout | Default mask | Maximum positive ID | ID 42 with the default key |
-|---|---|---:|---|
-| `AA 999999` | `0x3FFF` | 268435455 | `IF 475096` |
-| `AA 9999999` | `0xFFFF` | 4294967295 | `CI 5836012` |
-| `AAA 999999` | `0x1FFFF` | 17179869183 | `KJA 787919` |
-| `AAA 9999999` | `0x3FFFF` | 68719476735 | `DAP 3146072` |
-
-An explicit mask is never silently reduced. An oversized mask fails installation
-without creating a partial configuration. For a new installation, choosing two
-letters and six digits while omitting the mask is enough to select the first row.
-In numeric mode, the default mask remains `0x3FFFF`; letter/digit counts are
-validated but do not control the numeric output width.
-
-The application-selected environment file is required, including when Laravel
-configuration is cached. Supported process values take precedence in this order:
-`getenv()`, `$_SERVER`, `$_ENV`, then the file, then the defaults shown above.
-Missing individual settings use defaults. The file supports normal dotenv quoting
-and interpolation using that same process precedence, then earlier file entries.
-Referenced external variables can supply a value, but only the eight supported
-settings are written to configuration. Key and mask accept decimal or `0x`
-hexadecimal integers; multiplier, offset and the two counts use canonical decimal integers.
-Mode accepts `true`, `false`, `(true)`, `(false)`, `1` or `0`.
-
-The result is a validated snapshot of literal values, so later `.env` edits do
-not silently change issued codes. The command never modifies `.env`, imports
-unrelated settings, prints parameter values, or overwrites an existing config.
-Invalid input leaves no partial configuration. After installing, rebuild an
-existing configuration cache and restart long-running workers. To change settings
-later, review a separate profile or migration first; do not replace parameters
-for codes already issued.
-
 ## Quick start
 
 Imagine a project dashboard where a customer opens order 42 belonging to project
@@ -151,7 +138,8 @@ relationship checks and policy in control of access.
 
 ### 1. Map models to profiles
 
-Replace `config/id-obfuscator.php` with:
+For this separate example, start with a fresh application before issuing any links.
+Set `config/id-obfuscator.php` to the following configuration.
 
 ```php
 <?php
@@ -345,9 +333,149 @@ $path = route('projects.orders.show', [
 assert($path === '/projects/qvj/orders/E09');
 ```
 
+The wrong parent must fail. Project 8 has code `uw0`, so
+`/projects/uw0/orders/E09` returns 404 when order 42 belongs to project 7.
+A policy can still deny access to the correctly scoped order.
+
 Run `php artisan obfuscator:doctor --schema --json` before enabling the public
 route. The schema option detects a conflicting real `public_id` column. Without
 `--schema`, doctor does not query the database.
+
+## One-time installer options
+
+**New in 1.2.0.** These options are absent from 1.1.0. Use each example
+in a separate fresh application without `config/id-obfuscator.php`. The existing
+template and [environment installer](#install-configuration-from-env) still work
+without these options.
+
+`--short-url` creates just `public` (version 1) with an empty model map. The
+installer ignores `OBFUSCATOR_*` and `FEISTEL_*` and needs no environment file in
+this mode. Its defaults are the 43-character alphabet below, 47 and 2341.
+`--from-env` also creates `tickets`. A CLI value overrides only its corresponding
+compact setting. The file must still parse and Feistel options must be valid.
+Choose exactly one of these modes when supplying compact options.
+
+For a manual choice, the following settings give `42 → p8b → 42`.
+
+```sh
+php artisan obfuscator:install --short-url --alphabet='0123456789abcdefghijklmnopqrstuvwxyz' --multiplier=53 --offset=2371
+```
+
+> **Warning. Generated compact codes can still look like numeric IDs.**
+> Keep old numeric paths separate. Shuffling and prime numbers offer no
+> cryptographic protection. Generate once, back up the complete file and deploy
+> the identical configuration to every node. If the file is lost after issuing
+> links, restore the original settings from backup. Never regenerate them.
+
+Each of the following commands is an independent example. The first shuffles the
+default alphabet and chooses both numbers. The second shuffles a custom alphabet
+and keeps a zero offset. The last imports the environment and replaces only the offset.
+
+```sh
+php artisan obfuscator:install --short-url --shuffle-alphabet --multiplier=prime --offset=prime --json
+php artisan obfuscator:install --short-url --alphabet='abcXYZ019_-' --shuffle-alphabet --multiplier=prime --offset=0
+php artisan obfuscator:install --from-env --offset=prime
+```
+
+- `--alphabet` keeps the exact order of 2..64 unique ASCII letters, digits, `_`
+  or `-`. `--shuffle-alphabet` shuffles only the selected set, once.
+- `--multiplier` accepts positive canonical decimal integers. `--offset` accepts
+  nonnegative ones, including `0`. Omit signs, spaces and extra leading zeros.
+  Manual numbers may be composite and may share a divisor with the base.
+- The CLI-only value `prime` independently selects a uniform prime in 17..47
+  coprime to the alphabet length for the multiplier, or in 1009..2341 for the
+  offset. For base 43, automatic selection excludes 43. A draw may match a default.
+- Ensure `offset <= PHP_INT_MAX - multiplier`. The maximum ID is
+  `intdiv(PHP_INT_MAX - offset, multiplier)`. A larger manual multiplier can reduce
+  this range. With both numbers generated, the maximum is at least
+  `196241958230952626` on 64-bit PHP. For the same base and ID the code will be no
+  longer than with 47 and 2341, because neither generated number exceeds its default.
+
+The file stores the literal alphabet and two integers. Repeating installation
+preserves that file without drawing new values. Rebuild cached configuration with
+`php artisan config:cache` after installation and restart long-running workers.
+
+## Install configuration from .env
+
+For an application that keeps its short-URL alphabet and Feistel settings in
+`.env`, use the environment installer with the original setting names:
+
+```dotenv
+OBFUSCATOR_CHARS="CB1Aqayku37HspzE8olFgmxvjhdDw04962frcnbet5i"
+OBFUSCATOR_SIMPLE=47
+OBFUSCATOR_ADD=2341
+FEISTEL_KEY=0xDC1FA093
+FEISTEL_MASK=0x3FFFF
+FEISTEL_MODE=true
+FEISTEL_LETTER_COUNT=3
+FEISTEL_DIGIT_COUNT=7
+```
+
+Compact codes can consist entirely of digits. Keep legacy numeric routes separate.
+
+```sh
+php artisan obfuscator:install --from-env --json
+```
+
+The command creates `config/id-obfuscator.php` with a `public` short-URL profile,
+a `tickets` Feistel profile and an empty model map. Map application models
+explicitly before enabling route binding. With these defaults, ID 42 becomes
+`E09` for the compact URL or `DAP 3146072` for the printed serial. Both this
+installer and the manual quick start select the configurable `serial-feistel`
+driver for printed tickets.
+
+| Environment setting | Meaning |
+|---|---|
+| `OBFUSCATOR_CHARS` | Ordered, unique URL-safe alphabet |
+| `OBFUSCATOR_SIMPLE` | Positive integer multiplier for the short URL |
+| `OBFUSCATOR_ADD` | Nonnegative integer offset for the short URL |
+| `FEISTEL_KEY` | Unsigned 32-bit Feistel key, subject to the mask's minimum |
+| `FEISTEL_MASK` | Consecutive low one bits; must fit the selected printed layout; if omitted, the table below selects a safe default |
+| `FEISTEL_MODE` | `true` for letters and digits; `false` for fixed-width decimal output |
+| `FEISTEL_LETTER_COUNT` | `2` or `3`; default `3` |
+| `FEISTEL_DIGIT_COUNT` | `6` or `7`; default `7` |
+
+When letter mode is enabled and `FEISTEL_MASK` is absent, installation selects the
+largest supported Feistel mask whose entire output domain fits the chosen layout:
+
+| Layout | Default mask | Maximum positive ID | ID 42 with the default key |
+|---|---|---:|---|
+| `AA 999999` | `0x3FFF` | 268435455 | `IF 475096` |
+| `AA 9999999` | `0xFFFF` | 4294967295 | `CI 5836012` |
+| `AAA 999999` | `0x1FFFF` | 17179869183 | `KJA 787919` |
+| `AAA 9999999` | `0x3FFFF` | 68719476735 | `DAP 3146072` |
+
+An explicit mask is never silently reduced. An oversized mask fails installation
+without creating a partial configuration. For a new installation, choosing two
+letters and six digits while omitting the mask is enough to select the first row.
+In numeric mode, the default mask remains `0x3FFFF`; letter/digit counts are
+validated but do not control the numeric output width.
+
+With the updated installer, `php artisan obfuscator:install --from-env --env=staging --json`
+selects `.env.staging` with or without a configuration cache. Laravel's
+[environment selection](https://laravel.com/docs/13.x/configuration#additional-environment-files)
+also honors an external `APP_ENV` and falls back to the application file if
+the matching variant is absent. Use a single environment name without a path.
+An ambiguous selector or unreadable source stops installation. Rebuild a
+previous cache with `php artisan config:cache` after installing.
+
+The application-selected environment file is required, including when Laravel
+configuration is cached. Supported process values take precedence in this order:
+`getenv()`, `$_SERVER`, `$_ENV`, then the file, then the defaults shown above.
+Missing individual settings use defaults. The file supports normal dotenv quoting
+and interpolation using that same process precedence, then earlier file entries.
+Referenced external variables can supply a value, but only the eight supported
+settings are written to configuration. Key and mask accept decimal or `0x`
+hexadecimal integers; multiplier, offset and the two counts use canonical decimal integers.
+Mode accepts `true`, `false`, `(true)`, `(false)`, `1` or `0`.
+
+The result is a validated snapshot of literal values, so later `.env` edits do
+not silently change issued codes. The command never modifies `.env`, imports
+unrelated settings, prints parameter values, or overwrites an existing config.
+Invalid input leaves no partial configuration. After installing, rebuild an
+existing configuration cache and restart long-running workers. To change settings
+later, review a separate profile or migration first; do not replace parameters
+for codes already issued.
 
 ## Choose a format for real work
 
@@ -422,6 +550,14 @@ assert($versioned->profile()->encode(42) === 'ord_1_0498N2nk5qABTh');
 assert($versioned->profile()->decode('ord_2_cYuiauwM') === 42);
 ```
 
+For diagnosis use `decode()` and catch `NonCanonicalCode`. If `getPrevious()`
+returns an `EncodingFailure`, inspect its own `getPrevious()`. In the updated
+core, an internal `P5ych0\IdObfuscator\Bridge\Sqids\BlocklistMatchFailure` carries the PCRE error
+number in `getCode()`. Exhausted candidates retain the upstream
+`InvalidArgumentException`. A plain canonical mismatch has no encoding cause.
+`tryDecode()` discards this distinction. Keep codes and patterns out of logs.
+Changing the outer exception would require a future major release.
+
 Sqids requires `sqids/sqids:~0.5.0`, mbstring, and GMP or BCMath in every HTTP, CLI
 and worker runtime. Omit version 2 for a dependency-free `radix-f1` profile.
 After every reader accepts both versions, `current: 2` writes
@@ -462,12 +598,24 @@ negative and composite model keys are unsupported.
 For `{order:public_id}`, use both traits. Do not declare a numeric primary key in
 a public route, such as `{order:id}`. Doctor detects visible typed routes with
 explicit primary keys, including qualified keys and custom numeric primary-key
-names. Dynamic bindings are reported as unchecked and require application review.
+names. In the updated adapter, a mapped model with only `HasPublicId` and a
+standard `{order:public_id}` binding fails doctor. Custom binding callbacks and
+overridden resolvers appear in `unchecked_bindings` for application review.
+Doctor never invokes them.
 
 Existing `public_id` columns, casts or accessors, custom route-key methods and
 Laravel 13's `RouteKey` attribute may conflict with these traits. Doctor and the
 model map reject supported detectable conflicts. Keep tenant state in application
 queries and policies, never in the package's immutable singleton configuration.
+
+### Long-running Octane workers
+
+Each worker can share the immutable registry and model map. Keep the mappings
+and profile settings fixed across requests. Resolve the current user and tenant
+when applying a query scope or policy. Do not store a request, model instance,
+builder or a rule that closes over request data in a singleton. After updating
+configuration, rebuild the cache and reload every worker before serving links
+that depend on the change.
 
 ## Search by public ID
 
@@ -561,7 +709,7 @@ php artisan obfuscator:doctor --json
 
 | Command | Purpose |
 |---|---|
-| `install [--from-env]` | Create missing configuration from the template or a validated environment snapshot; safe to repeat |
+| `install [--from-env \| --short-url]` | Create missing configuration from the template or a validated environment snapshot. See [one-time options](#one-time-installer-options) in 1.2.0 |
 | `inspect` | Display versions, current driver, ID range, alphabet and dependencies |
 | `encode` / `decode` | Convert values without querying models |
 | `doctor [--schema]` | Validate all configured readers, model mappings, conflicts and visible routes |
@@ -706,6 +854,12 @@ assert($warranties->tryDecode('25c9 ysqo h') === null);
 assert($warranties->decode(SerialInput::normalize('25c9 ysqo h')) === 42);
 ```
 
+In `XXXX-XXXX-C`, the eight `X` positions carry Base32 data including the
+version. The final `C` is a single check symbol from the 37-character check
+alphabet. For example, in `23AK-F0ST-$` for ID 8, `$` is the check symbol.
+The updated core describes these sets separately as `alphabet` and
+`check_alphabet` at the top level and in each `version_details` entry.
+
 The domain is **1..68719476735**. Normalization explicitly handles ASCII spaces,
 hyphens, letter case and O/I/L ambiguities before checksum validation. It applies
 only to `serial-f1`; neither URL codes nor three-letter serials are normalized.
@@ -833,14 +987,14 @@ their own verification.
 
 ### Tests and coverage
 
-Recorded for **1.1.0** on **2026-12-18**, with PHP 8.5.13, PCOV 1.0.12 and PHPUnit 11.5.58:
+Measured locally for **1.2.0** on **2026-12-18**, with PHP 8.5.13, PCOV 1.0.12 and PHPUnit 11.5.58:
 
 | Metric | Result |
 |---|---|
-| PHPUnit tests | 93 passing |
-| Assertions | 905 |
-| Line coverage | 94.17% (323/343) |
-| Coverage scope | All 19 PHP source files in `src/`; no vendor, core or test files |
+| PHPUnit tests | 144 passing |
+| Assertions | 1,396 |
+| Line coverage | 95.01% (438/461) |
+| Coverage scope | All 24 PHP source files in `src/`; no vendor, core or test files |
 
 These measurements include all four Feistel layouts, grouped existence
 constraints and blocked-Sqids validation/404 regressions. The coverage badge records

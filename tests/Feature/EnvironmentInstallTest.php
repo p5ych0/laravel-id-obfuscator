@@ -8,6 +8,7 @@ use Dotenv\Dotenv;
 use Illuminate\Support\Facades\Artisan;
 use Orchestra\Testbench\TestCase;
 use P5ych0\IdObfuscator\Registry;
+use P5ych0\LaravelIdObfuscator\Configuration\CompactGenerator;
 use P5ych0\LaravelIdObfuscator\IdObfuscatorServiceProvider;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -274,6 +275,7 @@ ENV);
         foreach ([
             'OBFUSCATOR_CHARS="private-invalid-#-alphabet"',
             'OBFUSCATOR_CHARS="aa"', 'OBFUSCATOR_SIMPLE=0', 'OBFUSCATOR_SIMPLE=047',
+            'OBFUSCATOR_SIMPLE=prime', 'OBFUSCATOR_ADD=prime',
             'OBFUSCATOR_ADD=-1', 'OBFUSCATOR_ADD=9223372036854775808',
             'OBFUSCATOR_ADD=1e3', 'FEISTEL_KEY=0xFFFFFFFFFFFFFFFF', 'FEISTEL_MASK=0x7FFFF',
             'FEISTEL_MASK=18', 'FEISTEL_KEY=0', 'FEISTEL_MODE=maybe',
@@ -300,6 +302,174 @@ ENV);
         self::assertSame([], glob($this->directory.'/config/.id-obfuscator-*'));
         self::assertSame($content, file_get_contents($this->app->environmentFilePath()));
         self::assertStringNotContainsString('private-invalid', Artisan::output());
+    }
+
+    public function testStandaloneCompactDefaultsDoNotReadTheEnvironment(): void
+    {
+        putenv('OBFUSCATOR_SIMPLE=13');
+        file_put_contents($this->app->environmentFilePath(), "OBFUSCATOR_ADD=2388\nFEISTEL_KEY=invalid");
+        self::assertSame(0, Artisan::call('obfuscator:install', ['--short-url' => true]));
+        $config = require config_path('id-obfuscator.php');
+        self::assertSame(['public'], array_keys($config['profiles']));
+        unset($config['models']);
+        self::assertSame('E09', Registry::fromArray($config)->profile()->encode(42));
+    }
+
+    public function testCachedCustomApplicationPathWithSuffixIsUsedExactlyOnce(): void
+    {
+        $cache = $this->directory . '/cached-config.php';
+        file_put_contents($cache, "<?php return [];\n");
+        $_ENV['APP_CONFIG_CACHE'] = $_SERVER['APP_CONFIG_CACHE'] = $cache;
+        putenv('APP_CONFIG_CACHE=' . $cache);
+        $this->app->forgetInstance('config_loaded_from_cache');
+        self::assertTrue($this->app->configurationIsCached());
+        $this->app->loadEnvironmentFrom('custom.staging');
+        file_put_contents($this->directory . '/custom.staging', 'OBFUSCATOR_ADD=2388');
+        file_put_contents($this->directory . '/custom.staging.staging', 'OBFUSCATOR_ADD=2341');
+        self::assertSame(0, Artisan::call('obfuscator:install', [
+            '--from-env' => true, '--env' => 'staging', '--json' => true,
+        ]));
+        $config = require config_path('id-obfuscator.php');
+        self::assertSame(2388, $config['profiles']['public']['versions'][1]['offset']);
+    }
+
+    public static function explicitProfiles(): iterable
+    {
+        yield ['0123456789abcdefghijklmnopqrstuvwxyz', 53, 2371, 'p8b'];
+        yield ['abcXYZ019_-', 12, 0, '_-X'];
+        yield ['01', 1, 0, null];
+        yield ['012345', 12, 0, null];
+        yield ['CB1Aqayku37HspzE8olFgmxvjhdDw04962frcnbet5i', 43, 2341, null];
+    }
+
+    #[DataProvider('explicitProfiles')]
+    public function testManualInstallationIgnoresEnvironment(
+        string $alphabet,
+        int $multiplier,
+        int $offset,
+        ?string $example,
+    ): void {
+        putenv('OBFUSCATOR_CHARS=invalid');
+        putenv('FEISTEL_KEY=invalid');
+        self::assertSame(0, Artisan::call('obfuscator:install', [
+            '--short-url' => true, '--alphabet' => $alphabet,
+            '--multiplier' => (string) $multiplier, '--offset' => (string) $offset, '--json' => true,
+        ]));
+        self::assertSame(['installed' => true, 'preserved' => false], $this->jsonOutput());
+        $config = require config_path('id-obfuscator.php');
+        self::assertSame([
+            'default' => 'public',
+            'profiles' => ['public' => ['current' => 1, 'versions' => [1 => [
+                'driver' => 'short-url', 'alphabet' => $alphabet, 'multiplier' => $multiplier, 'offset' => $offset,
+            ]]]],
+            'models' => [],
+        ], $config);
+        unset($config['models']);
+        $registry = Registry::fromArray($config);
+        $codec = $registry->profile();
+        foreach ([1, 42, $registry->describe()['max_id']] as $id) {
+            self::assertSame($id, $codec->decode($codec->encode($id)));
+        }
+        if ($example !== null) {
+            self::assertSame($example, $codec->encode(42));
+            self::assertSame(42, $codec->decode($example));
+        }
+    }
+
+    public function testPartialOverridesOnlyValidateSelectedValues(): void
+    {
+        $content = "OBFUSCATOR_CHARS=abcXYZ019_-\nOBFUSCATOR_SIMPLE=047\nOBFUSCATOR_ADD=prime\nFEISTEL_MODE=false";
+        file_put_contents($this->app->environmentFilePath(), $content);
+        putenv('OBFUSCATOR_SIMPLE=12');
+        putenv('OBFUSCATOR_ADD=invalid');
+        $before = $this->environmentDigest();
+        self::assertSame(0, Artisan::call('obfuscator:install', [
+            '--from-env' => true, '--offset' => '0', '--json' => true,
+        ]));
+        $config = require config_path('id-obfuscator.php');
+        self::assertFalse($config['profiles']['tickets']['versions'][1]['letters']);
+        unset($config['models']);
+        self::assertSame('_-X', Registry::fromArray($config)->profile()->encode(42));
+        self::assertSame($before, $this->environmentDigest());
+        self::assertSame($content, file_get_contents($this->app->environmentFilePath()));
+    }
+
+    public static function generatedProfiles(): iterable
+    {
+        yield ['01', true, false];
+        yield ['abcXYZ019_-', false, true];
+        yield ['0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_-', true, true];
+        yield [null, true, true];
+    }
+
+    #[DataProvider('generatedProfiles')]
+    public function testGeneratedConfigurationIsLiteralAndStable(?string $alphabet, bool $multiply, bool $add): void
+    {
+        $args = ['--short-url' => true, '--shuffle-alphabet' => true, '--json' => true];
+        if ($alphabet !== null) {
+            $args['--alphabet'] = $alphabet;
+        }
+        if ($multiply) {
+            $args['--multiplier'] = 'prime';
+        }
+        if ($add) {
+            $args['--offset'] = 'prime';
+        }
+        self::assertSame(0, Artisan::call('obfuscator:install', $args));
+        $file = config_path('id-obfuscator.php');
+        $snapshot = file_get_contents($file);
+        self::assertDoesNotMatchRegularExpression('/prime|random_int|env\(/', $snapshot);
+        $config = require $file;
+        $settings = $config['profiles']['public']['versions'][1];
+        $expected = $alphabet ?? 'CB1Aqayku37HspzE8olFgmxvjhdDw04962frcnbet5i';
+        self::assertEqualsCanonicalizing(str_split($expected), str_split($settings['alphabet']));
+        self::assertSame(strlen($expected), count(array_unique(str_split($settings['alphabet']))));
+        $multipliers = $multiply ? CompactGenerator::multipliers(strlen($expected)) : [47];
+        self::assertTrue(in_array($settings['multiplier'], $multipliers, true));
+        self::assertTrue(in_array($settings['offset'], $add ? CompactGenerator::offsets() : [2341], true));
+        unset($config['models']);
+        self::assertGreaterThanOrEqual(196241958230952626, Registry::fromArray($config)->describe()['max_id']);
+        self::assertSame(0, Artisan::call('obfuscator:install', $args));
+        self::assertSame(['installed' => false, 'preserved' => true], $this->jsonOutput());
+        self::assertSame($snapshot, file_get_contents($file));
+    }
+
+    public static function invalidOptions(): iterable
+    {
+        foreach (['--alphabet', '--multiplier', '--offset', '--shuffle-alphabet'] as $option) {
+            yield [[$option => $option === '--shuffle-alphabet' ? true : '12']];
+        }
+        yield [['--short-url' => true, '--from-env' => true]];
+        foreach (['', '0', 'abA0a', 'abc+', 'аб', 'abcdef!'] as $alphabet) {
+            yield [['--short-url' => true, '--alphabet' => $alphabet]];
+        }
+        yield [['--short-url' => true, '--multiplier' => '0']];
+        yield [['--short-url' => true, '--multiplier' => '2', '--offset' => (string) (PHP_INT_MAX - 1)]];
+        foreach (['', '-1', '+1', '047', '1e3', 'Prime', '12 ', '9223372036854775808'] as $number) {
+            foreach (['--offset', '--multiplier'] as $option) {
+                yield [['--short-url' => true, $option => $number]];
+            }
+        }
+    }
+
+    #[DataProvider('invalidOptions')]
+    public function testInvalidOptionsCannotPublish(array $args): void
+    {
+        self::assertSame(2, Artisan::call('obfuscator:install', $args + ['--json' => true]));
+        self::assertSame(2, $this->jsonOutput()['status']);
+        self::assertSame(['.', '..'], scandir($this->directory . '/config'));
+    }
+
+    public function testOverridesStillRequireValidEnvironmentAndTickets(): void
+    {
+        foreach (['FEISTEL_KEY=0', 'OBFUSCATOR_SIMPLE=prime', 'OBFUSCATOR_ADD="unterminated'] as $content) {
+            file_put_contents($this->app->environmentFilePath(), $content);
+            self::assertSame(1, Artisan::call('obfuscator:install', [
+                '--from-env' => true, '--offset' => 'prime', '--json' => true,
+            ]));
+            self::assertSame(1, $this->jsonOutput()['status']);
+            self::assertFileDoesNotExist(config_path('id-obfuscator.php'));
+        }
     }
 
     private function install(): int
