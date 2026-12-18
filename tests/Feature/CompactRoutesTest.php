@@ -84,6 +84,28 @@ final class CompactRoutesTest extends TestCase
         $this->getJson($path)->assertForbidden();
     }
 
+    public function testAValidTypoCanIdentifyAnotherOrderButCannotBypassAccessRestrictions(): void
+    {
+        Order::create([
+            'id' => 59, 'project_id' => 7, 'group_id' => 3, 'tenant_id' => 1,
+            'slug' => 'another-valid-order', 'amount' => 5900, 'allowed' => true,
+        ]);
+        self::assertSame(42, Order::decodePublicId('E09'));
+        self::assertSame(59, Order::decodePublicId('t09'));
+        self::assertTrue(Validator::make(['id' => 't09'], ['id' => [
+            new ValidPublicId(Order::class),
+            new PublicIdExists(Order::class, static fn (Builder $query): Builder => $query->where('project_id', 7)),
+        ]])->passes());
+        $path = '/projects/qvj/orders/t09';
+        $this->getJson($path)->assertOk()->assertExactJson(['data' => ['id' => 't09', 'amount' => 5900]]);
+        $this->getJson('/projects/uw0/orders/t09')->assertNotFound();
+        app(TenantContext::class)->id = 2;
+        $this->getJson($path)->assertNotFound();
+        app(TenantContext::class)->id = 1;
+        Order::findOrFail(59)->update(['allowed' => false]);
+        $this->getJson($path)->assertForbidden();
+    }
+
     public function testCompactLookupsAndValidationRetainTheirQueryBudgets(): void
     {
         DB::enableQueryLog();

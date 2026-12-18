@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.1.0-rc.3
+
+- Document compact-code uniqueness, accepted typing mistakes and wrong-configuration
+  decoding; retain strict canonical parsing and immutable issued-code settings.
+
+- Add Feistel letter/digit counts to environment installation and literal snapshots.
+- Choose a safe default mask for each of the four printed layouts when no mask is supplied.
+- Reject oversized masks and malformed widths before writing configuration.
+- Make configurable Feistel the primary printed-number example; retain the fixed
+  `serial-a3d7` format as an explicit alternative for existing contracts.
+- Verify layout bounds, command diagnostics and cached/idempotent installation.
+
 ## 1.1.0-rc.2
 
 - Add `obfuscator:install --from-env` for compact URL and configurable Feistel

@@ -40,9 +40,7 @@ final class EnvironmentConfiguration
                 ]]],
                 'tickets' => ['current' => 1, 'versions' => [1 => [
                     'driver' => 'serial-feistel',
-                    'key' => self::integer(self::value($values, 'FEISTEL_KEY', '0xDC1FA093'), true),
-                    'mask' => self::integer(self::value($values, 'FEISTEL_MASK', '0x3FFFF'), true),
-                    'letters' => self::boolean(self::value($values, 'FEISTEL_MODE', 'true')),
+                    ...self::feistel($values),
                 ]]],
             ],
             'models' => [],
@@ -50,6 +48,32 @@ final class EnvironmentConfiguration
         Registry::fromArray(['default' => $config['default'], 'profiles' => $config['profiles']]);
 
         return "<?php\n\ndeclare(strict_types=1);\n\nreturn ".var_export($config, true).";\n";
+    }
+
+    /**
+     * @param array<string, string|null> $values
+     * @return array{key: int, mask: int, letters: bool, letter_count: int, digit_count: int}
+     */
+    private static function feistel(array $values): array
+    {
+        $letters = self::boolean(self::value($values, 'FEISTEL_MODE', 'true'));
+        $letterCount = self::integer(self::value($values, 'FEISTEL_LETTER_COUNT', '3'));
+        $digitCount = self::integer(self::value($values, 'FEISTEL_DIGIT_COUNT', '7'));
+        $defaultMask = $letters ? match ([$letterCount, $digitCount]) {
+            [2, 6] => '0x3FFF',
+            [2, 7] => '0xFFFF',
+            [3, 6] => '0x1FFFF',
+            [3, 7] => '0x3FFFF',
+            default => throw new InvalidConfiguration('Expected two or three letters and six or seven digits.'),
+        } : '0x3FFFF';
+
+        return [
+            'key' => self::integer(self::value($values, 'FEISTEL_KEY', '0xDC1FA093'), true),
+            'mask' => self::integer(self::value($values, 'FEISTEL_MASK', $defaultMask), true),
+            'letters' => $letters,
+            'letter_count' => $letterCount,
+            'digit_count' => $digitCount,
+        ];
     }
 
     /** @return array<string, string|null> */

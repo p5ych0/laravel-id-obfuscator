@@ -35,7 +35,7 @@ that have identified issued numbers. A profile cannot mix URL and serial drivers
 only version `1`, and a profile cannot mix any of them with versioned readers.
 Do not add a Sqids version to a compact profile, or change its alphabet,
 multiplier or offset in place. Do not change an issued Feistel profile's key,
-mask or letter/numeric mode.
+mask, letter/numeric mode, letter count or digit count.
 
 For example, `/orders/E09` identifies order 42 with the original compact settings,
 whereas a separate versioned profile produces `ord_1_0498N2nk5qABTh`. If an
@@ -72,12 +72,30 @@ live configuration merely to force regeneration. After a reviewed configuration
 change, rebuild Laravel's configuration cache and restart long-running workers.
 Keep a copy of the exact settings that generated existing codes.
 
+### Variable Feistel widths
+
+RC3 adds `letter_count` (`2` or `3`) and `digit_count`
+(`6` or `7`). Omitting both keeps the RC2 three-letter/seven-digit representation
+and its original values. A narrower format is a new contract; the formatter never
+truncates an existing number to make it fit.
+
+For a fresh letter-mode environment installation, omitting `FEISTEL_MASK` selects
+the largest supported mask that fits the selected counts. An explicit mask is
+retained and validated. An oversized mask fails before configuration is written.
+Changing counts does not update an installed snapshot and must not silently
+change the decoder for already-issued numbers.
+
+The no-collision guarantee applies to distinct supported IDs within one immutable
+configuration. Different keys, widths or profiles can overlap in text; they do
+not create globally disjoint namespaces. Preserve the originating context when
+reading documents, including during migrations.
+
 ## Restored original formats
 
 The `short-url` driver restores the original alphabet/multiplier/offset algorithm,
 and `serial-feistel` restores configurable Feistel key/mask processing. The
-current serial presentation follows the requested `AAA 9999999` layout or fixed
-width decimal mode. These supported drivers are not a general compatibility
+serial presentation supports two/three uppercase letters and six/seven digits,
+or fixed-width decimal mode. These supported drivers are not a general compatibility
 layer for every former Laracrypt API or historical spelling.
 
 Before adopting them in an application with issued identifiers, verify actual

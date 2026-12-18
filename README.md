@@ -1,7 +1,7 @@
 # Laravel ID Obfuscator
 
 [![Tests](https://github.com/p5ych0/laravel-id-obfuscator/actions/workflows/tests.yml/badge.svg)](https://github.com/p5ych0/laravel-id-obfuscator/actions/workflows/tests.yml)
-[![Verified line coverage](https://img.shields.io/badge/verified_line_coverage-93.90%25-brightgreen)](#tests-and-coverage)
+[![Verified line coverage](https://img.shields.io/badge/verified_line_coverage-94.17%25-brightgreen)](#tests-and-coverage)
 [![PHP](https://img.shields.io/badge/PHP-8.3%2B-777BB4)](https://www.php.net/)
 [![Laravel](https://img.shields.io/badge/Laravel-12%20%7C%2013-FF2D20)](https://laravel.com/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
@@ -49,20 +49,23 @@ middleware and does not rewrite every model's JSON. Encoding algorithms live in
 
 - PHP **8.3+**, 64-bit.
 - Laravel **12 or 13** with matching Illuminate component major versions.
-- `p5ych0/id-obfuscator:^1.1.0-rc.2`; RC2 or later is required for the new formats.
+- Requires `p5ych0/id-obfuscator:^1.1.0-rc.3` for configurable widths.
 - Sqids is optional; the default format requires no GMP or BCMath.
 
-Install the **1.1.0-rc.2 prerelease** from Packagist. Name both candidate packages
+Install the **1.1.0-rc.3 prerelease** from Packagist. Name both candidate packages
 explicitly in the consuming application to allow the prerelease core dependency
 without lowering the application's minimum stability:
 
 ```sh
-composer require p5ych0/id-obfuscator:1.1.0-rc.2 p5ych0/laravel-id-obfuscator:1.1.0-rc.2
+composer require p5ych0/id-obfuscator:1.1.0-rc.3 p5ych0/laravel-id-obfuscator:1.1.0-rc.3
 php artisan obfuscator:install
 ```
 
 The `short-url`, `serial-a3d7`, `serial-feistel` and environment-installer examples
 require RC2 or later; the published core `1.1.0-rc.1` does not include them.
+Configurable letter/digit counts described below require RC3 or later.
+RC2 accepts only the default three-letter/seven-digit Feistel layout and does not
+accept the new `letter_count` / `digit_count` configuration fields.
 No custom repository is required. After a stable release is published, ordinary
 `composer require p5ych0/laravel-id-obfuscator:^1.1` needs no explicit core
 requirement. No private repository path
@@ -85,6 +88,8 @@ OBFUSCATOR_ADD=2341
 FEISTEL_KEY=0xDC1FA093
 FEISTEL_MASK=0x3FFFF
 FEISTEL_MODE=true
+FEISTEL_LETTER_COUNT=3
+FEISTEL_DIGIT_COUNT=7
 ```
 
 ```sh
@@ -94,9 +99,9 @@ php artisan obfuscator:install --from-env --json
 The command creates `config/id-obfuscator.php` with a `public` short-URL profile,
 a `tickets` Feistel profile and an empty model map. Map application models
 explicitly before enabling route binding. With these defaults, ID 42 becomes
-`E09` for the compact URL or `DAP 3146072` for the printed serial. This installation
-selects `serial-feistel` for tickets; the manual quick start below instead shows
-`serial-a3d7`, which uses the whole three-letter/seven-digit range without a key.
+`E09` for the compact URL or `DAP 3146072` for the printed serial. Both this
+installer and the manual quick start select the configurable `serial-feistel`
+driver for printed tickets.
 
 | Environment setting | Meaning |
 |---|---|
@@ -104,17 +109,35 @@ selects `serial-feistel` for tickets; the manual quick start below instead shows
 | `OBFUSCATOR_SIMPLE` | Positive integer multiplier for the short URL |
 | `OBFUSCATOR_ADD` | Nonnegative integer offset for the short URL |
 | `FEISTEL_KEY` | Unsigned 32-bit Feistel key, subject to the mask's minimum |
-| `FEISTEL_MASK` | Consecutive low one bits; at most `0x3FFFF` in letter mode |
-| `FEISTEL_MODE` | `true` for three letters and seven digits; `false` for fixed-width decimal output |
+| `FEISTEL_MASK` | Consecutive low one bits; must fit the selected printed layout; if omitted, the table below selects a safe default |
+| `FEISTEL_MODE` | `true` for letters and digits; `false` for fixed-width decimal output |
+| `FEISTEL_LETTER_COUNT` | `2` or `3`; default `3` |
+| `FEISTEL_DIGIT_COUNT` | `6` or `7`; default `7` |
+
+When letter mode is enabled and `FEISTEL_MASK` is absent, installation selects the
+largest supported Feistel mask whose entire output domain fits the chosen layout:
+
+| Layout | Default mask | Maximum positive ID | ID 42 with the default key |
+|---|---|---:|---|
+| `AA 999999` | `0x3FFF` | 268435455 | `IF 475096` |
+| `AA 9999999` | `0xFFFF` | 4294967295 | `CI 5836012` |
+| `AAA 999999` | `0x1FFFF` | 17179869183 | `KJA 787919` |
+| `AAA 9999999` | `0x3FFFF` | 68719476735 | `DAP 3146072` |
+
+An explicit mask is never silently reduced. An oversized mask fails installation
+without creating a partial configuration. For a new installation, choosing two
+letters and six digits while omitting the mask is enough to select the first row.
+In numeric mode, the default mask remains `0x3FFFF`; letter/digit counts are
+validated but do not control the numeric output width.
 
 The application-selected environment file is required, including when Laravel
 configuration is cached. Supported process values take precedence in this order:
 `getenv()`, `$_SERVER`, `$_ENV`, then the file, then the defaults shown above.
 Missing individual settings use defaults. The file supports normal dotenv quoting
 and interpolation using that same process precedence, then earlier file entries.
-Referenced external variables can supply a value, but only the six supported
+Referenced external variables can supply a value, but only the eight supported
 settings are written to configuration. Key and mask accept decimal or `0x`
-hexadecimal integers; multiplier and offset use canonical decimal integers.
+hexadecimal integers; multiplier, offset and the two counts use canonical decimal integers.
 Mode accepts `true`, `false`, `(true)`, `(false)`, `1` or `0`.
 
 The result is a validated snapshot of literal values, so later `.env` edits do
@@ -165,7 +188,11 @@ return [
         ],
         'tickets' => [
             'current' => 1,
-            'versions' => [1 => ['driver' => 'serial-a3d7']],
+            'versions' => [1 => [
+                'driver' => 'serial-feistel',
+                'key' => 0xDC1FA093, 'mask' => 0x3FFFF, 'letters' => true,
+                'letter_count' => 3, 'digit_count' => 7,
+            ]],
         ],
     ],
     'models' => [Order::class => 'orders', Project::class => 'projects'],
@@ -340,8 +367,9 @@ Formats are separate contracts, even when their printed layouts look alike.
 | Send a customer an order link in an SMS | `short-url` | `/orders/E09` for order 42 | A model profile when the route already supplies its type; the quick start uses the original alphabet, multiplier 47 and offset 2341 |
 | Support staff copy codes between tools handling several resource types | `radix-f1` | `ord_1_0498N2nk5qABTh` for order 42 | A model profile with its own prefix, tag and version marker; no optional dependencies |
 | An existing versioned API needs a shorter identifier | `sqids` | `ord_2_cYuiauwM` for order 42 | A versioned model profile, with Sqids dependencies and reader-first rollout |
-| Print a repair-job number on a paper receipt | `serial-a3d7` | `AXQ 2227521` for job 42; `NHI 0075801` for job 7 | Explicit service/facade calls; exactly `AAA 9999999` and all 175760000000 possible numbers |
-| Warehouses agree on a Feistel key and a bounded number range | `serial-feistel`, `letters: true` | `DAP 3146072` for item 42 | Explicit serial profile; configurable key/mask, with the same three-letter/seven-digit layout |
+| Print a repair-job number on a paper receipt | `serial-feistel` | `DAP 3146072` for job 42 with the quick-start settings | Explicit service/facade calls; your key/mask and a choice of two/three letters with six/seven digits |
+| Warehouses agree on a Feistel key and a bounded number range | `serial-feistel`, `letters: true` | `DAP 3146072` for item 42 | Explicit serial profile; all systems must retain the same key, mask and counts |
+| Retain an existing fixed full-capacity printed format | `serial-a3d7` | `AXQ 2227521` for job 42 | Optional fixed mapping without a configurable key; all 175760000000 combinations of `AAA 9999999` |
 | A machine interface accepts only decimal text | `serial-feistel`, `letters: false` | `20433146072` for item 42 | Explicit serial profile; fixed-width decimal strings, preserving leading zeros |
 | A customer reads a warranty number to support by phone | `serial-f1` | `25C9-YSQ0-H` for warranty 42 | Explicit serial profile with a checksum and opt-in human-input normalization |
 | Export a counter in a shorter base | `RadixCodec` | Base32 `1A`, Base58 `j`, Base62 `g` for 42 | A standalone core codec; plain conversion, without scrambling or model binding |
@@ -354,6 +382,27 @@ versioned URL profile when copied codes need their own type/version markers or
 when one profile must read multiple format versions. Choose a printed layout
 separately from the model's URL format. Printed serials and structured references
 are not model route profiles.
+
+### Compact codes, typos and decoder selection
+
+For one unchanged configuration, different supported IDs never share a compact
+code. The code has no checksum or embedded model/version: with the quick-start
+settings, `E09` identifies order 42, but the one-character typo `t09` identifies
+order 59. If order 59 exists and passes the route scopes and policy, the binding
+succeeds. A format or existence rule cannot recover the user's intended order.
+
+Keep the alphabet, multiplier and offset unchanged, preserve letter case, and
+select each profile from the route or trusted application context. With the same
+alphabet/multiplier but offset 2388, `E09` decodes to 41. Never try several
+decoders until one succeeds, lowercase a code or treat numeric text as a raw-ID
+fallback. Invalid syntax is rejected before a target-model query; an accepted
+typo can still query a different record.
+
+Keep tenant scopes and authorization policies. For manual input, consider the
+checksummed printed format or a confirmation step. For secret or authenticated
+links, use random or signed tokens. The core
+[compact format contract](https://github.com/p5ych0/id-obfuscator/blob/main/docs/SHORT-URL-FORMAT.md#uniqueness-and-decoding-mistakes)
+explains the uniqueness proof, strict parsing and configuration boundaries.
 
 ### Versioned model URLs
 
@@ -546,9 +595,9 @@ configuration. Neither utility queries a database.
 ## Printed serial numbers
 
 A repair shop can expose a compact URL in its dashboard and print a separate job
-number on a customer's receipt. The quick-start `tickets` profile produces
-exactly three uppercase Latin letters, one ASCII space and seven decimal digits,
-including leading zeros: `AAA 9999999`.
+number on a receipt. The quick-start `tickets` profile uses your configurable
+Feistel key and mask. Its default layout is three uppercase Latin letters, one
+ASCII space and seven decimal digits, including leading zeros:
 
 ```php
 use P5ych0\IdObfuscator\Registry;
@@ -557,46 +606,86 @@ use P5ych0\LaravelIdObfuscator\Facades\Obfuscator;
 $number = Obfuscator::profile('tickets')->encode(42);
 $code = app(Registry::class)->profile('orders')->encode(42);
 
-assert($number === 'AXQ 2227521');
-assert(Obfuscator::profile('tickets')->encode(7) === 'NHI 0075801');
+assert($number === 'DAP 3146072');
 assert(Obfuscator::profile('tickets')->decode($number) === 42);
 assert($code === 'E09');
+assert(app(Registry::class)->describe('tickets')['max_id'] === 68719476735);
 ```
 
-`serial-a3d7` supports IDs from **1 to 175760000000**; every serial in that format
-represents one ID. An out-of-range ID is rejected rather than wrapped or
-truncated. It has no checksum: a mistyped number that still matches the layout
-can identify another record. Decode strictly; case and whitespace are significant.
-Use one `serial-a3d7` profile per registry and its single immutable version `1`.
+### Choose the printed layout for your workflow
 
-### Agree on Feistel parameters across systems
+Use two letters and six digits for a small repair receipt, or three letters and
+seven digits for a larger inventory. Select the counts explicitly in the profile
+or through the environment installer. The width and capacity table in
+[environment installation](#install-configuration-from-env) gives all four choices.
 
-For warehouse systems that exchange numbers using an agreed key and mask, select
-`serial-feistel`. The environment installer creates this kind of `tickets`
-profile. With the documented environment defaults, service code can use:
+For a **fresh installation that has not issued numbers**, these settings select
+`AA 999999`; omit `FEISTEL_MASK` so the installer chooses `0x3FFF`:
+
+```dotenv
+FEISTEL_KEY=0xDC1FA093
+FEISTEL_MODE=true
+FEISTEL_LETTER_COUNT=2
+FEISTEL_DIGIT_COUNT=6
+```
+
+Applications that share serials must agree on the key, mask, mode and both counts.
+The mask controls the integer range, while the counts control presentation.
+Smaller masks are accepted; an oversized mask is rejected instead of shortening,
+wrapping or truncating the number. `obfuscator:inspect tickets --json` reports the
+actual layout and maximum ID. Leading zeros are always retained.
+
+Within **one fixed configuration**, different supported IDs produce different
+serials: the Feistel mapping is reversible, the formatter is one-to-one, and the
+entire permutation domain must fit the layout. Different keys or configurations
+are not separate namespaces and may produce the same text. The codec does not
+allocate IDs; the application's record IDs must already be unique.
+
+Decoding is strict. Letter case, one ASCII space and exact widths are required.
+There is no checksum, so a mistyped code can identify another valid ID. There is
+also no embedded version or profile marker. Select the profile from the document
+or workflow; do not try multiple decoders until one accepts the text.
+
+### Use decimal text for a machine interface
+
+With `FEISTEL_MODE=false` in a fresh installation, ID 42 with the default key and
+mask becomes `20433146072`. Keep the result as a string: numeric mode has fixed
+width and can contain leading zeros. Its width follows the mask, not
+`FEISTEL_LETTER_COUNT` or `FEISTEL_DIGIT_COUNT`. Numeric mode accepts 2..31 mask
+bits; letter mode additionally requires the whole domain to fit its chosen layout.
+
+Keep key, mask, mode and both counts immutable once numbers are issued. Only one
+`serial-feistel` profile is allowed per registry, with fixed version `1`. Changing
+a width is a format migration, even when the key stays the same. A new layout
+needs explicitly selected context while old documents retain their old decoder.
+The published RC2 default three-letter/seven-digit values remain unchanged when
+the new counts are omitted or explicitly set to `3` and `7`.
+
+### Optional fixed full-capacity format
+
+The separate `serial-a3d7` driver remains available for applications already using
+its fixed mapping, or deliberately choosing all `175760000000` combinations of
+`AAA 9999999` without a configurable key:
 
 ```php
-use P5ych0\LaravelIdObfuscator\Facades\Obfuscator;
+use P5ych0\IdObfuscator\Registry;
 
-$ticket = Obfuscator::profile('tickets'); // Configuration from --from-env.
-assert($ticket->encode(42) === 'DAP 3146072');
-assert($ticket->decode('DAP 3146072') === 42);
+$fixed = Registry::fromArray([
+    'default' => 'fixed_tickets',
+    'profiles' => ['fixed_tickets' => [
+        'current' => 1,
+        'versions' => [1 => ['driver' => 'serial-a3d7']],
+    ]],
+])->profile();
+
+assert($fixed->encode(42) === 'AXQ 2227521');
+assert($fixed->decode('AXQ 2227521') === 42);
 ```
 
-With `FEISTEL_MODE=false` in a fresh installation, the same ID becomes
-`20433146072`. Use that mode for a machine interface requiring decimal text.
-Keep the result as a string: numeric mode has fixed width and may contain leading
-zeros. The default key is `0xDC1FA093` and mask is `0x3FFFF`; both modes support
-IDs **1..68719476735** with these defaults. Smaller masks reduce the range.
-Letter mode accepts 2..18 consecutive mask bits; numeric mode accepts 2..31.
-The key must also satisfy the mask's minimum, which installation validates.
-
-The two three-letter drivers deliberately produce different values for ID 42.
-Select the decoder by the document/workflow, never by trying to recognize their
-identical layout. `serial-feistel` also has no checksum or embedded version, and
-permits one profile per registry with a single version `1`. Do not change its key,
-mask or mode after issuing numbers; choosing numeric mode above is an installation
-choice, not a migration procedure.
+It is a different permutation with the same three-letter/seven-digit appearance,
+not a keyless mode of `serial-feistel`. Its mapping is identical across
+installations. It also has no checksum and uses one fixed version `1`. Existing
+numbers must keep their original driver; appearance alone cannot identify it.
 
 ### Read a warranty number over the phone
 
@@ -748,16 +837,17 @@ their own verification.
 
 ### Tests and coverage
 
-Recorded on **2026-12-17**, with PHP 8.5.13, PCOV 1.0.12 and PHPUnit 11.5.58:
+Recorded on **2026-12-18**, with PHP 8.5.13, PCOV 1.0.12 and PHPUnit 11.5.58:
 
 | Metric | Result |
 |---|---|
-| PHPUnit tests | 66 passing |
-| Assertions | 579 |
-| Line coverage | 93.90% (308/328) |
+| PHPUnit tests | 90 passing |
+| Assertions | 889 |
+| Line coverage | 94.17% (323/343) |
 | Coverage scope | All 19 PHP source files in `src/`; no vendor, core or test files |
 
-The coverage badge records this measured source snapshot; the Tests badge shows
+These measurements include the RC3 width additions. The coverage badge records
+this measured source snapshot; the Tests badge shows
 live public CI status for the repository's current revision. The independent
 adapter build resolves its matching core from the public GitHub repository.
 PCOV measures line coverage, not branch or path coverage.

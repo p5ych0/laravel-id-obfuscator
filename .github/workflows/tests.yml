@@ -41,7 +41,7 @@ jobs:
           coverage: none
       # Resolve the public core candidate even before Packagist indexing completes.
       - run: composer config repositories.id-obfuscator vcs https://github.com/p5ych0/id-obfuscator.git
-      - run: composer require --no-update 'p5ych0/id-obfuscator:^1.1.0-rc.2@RC'
+      - run: composer require --no-update 'p5ych0/id-obfuscator:^1.1.0-rc.3@RC'
       - run: composer update --with 'laravel/framework:^${{ matrix.laravel }}.0' --with 'orchestra/testbench:^${{ matrix.testbench }}.0' ${{ matrix.lowest }} --prefer-stable --no-interaction --prefer-dist
       - run: composer validate --strict
       - run: composer test
@@ -60,7 +60,7 @@ jobs:
           coverage: pcov
       # Resolve the public core candidate even before Packagist indexing completes.
       - run: composer config repositories.id-obfuscator vcs https://github.com/p5ych0/id-obfuscator.git
-      - run: composer require --no-update 'p5ych0/id-obfuscator:^1.1.0-rc.2@RC'
+      - run: composer require --no-update 'p5ych0/id-obfuscator:^1.1.0-rc.3@RC'
       - run: composer update --with 'laravel/framework:^13.0' --with 'orchestra/testbench:^11.0' --prefer-stable --no-interaction --prefer-dist
       - name: Run tests with source line coverage
         run: |

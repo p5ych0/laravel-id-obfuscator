@@ -6,7 +6,7 @@
     "require": {
         "php": "^8.3",
         "php-64bit": "*",
-        "p5ych0/id-obfuscator": "^1.1.0-rc.2",
+        "p5ych0/id-obfuscator": "^1.1.0-rc.3",
         "illuminate/contracts": "^12.0 || ^13.0",
         "illuminate/support": "^12.0 || ^13.0",
         "illuminate/database": "^12.0 || ^13.0",
