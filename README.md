@@ -49,27 +49,20 @@ middleware and does not rewrite every model's JSON. Encoding algorithms live in
 
 - PHP **8.3+**, 64-bit.
 - Laravel **12 or 13** with matching Illuminate component major versions.
-- Requires `p5ych0/id-obfuscator:^1.1.0-rc.3` for configurable widths.
+- Requires `p5ych0/id-obfuscator:^1.1`, installed automatically.
 - Sqids is optional; the default format requires no GMP or BCMath.
 
-Install the **1.1.0-rc.3 prerelease** from Packagist. Name both candidate packages
-explicitly in the consuming application to allow the prerelease core dependency
-without lowering the application's minimum stability:
+Install the **1.1 stable release** from Packagist:
 
 ```sh
-composer require p5ych0/id-obfuscator:1.1.0-rc.3 p5ych0/laravel-id-obfuscator:1.1.0-rc.3
+composer require p5ych0/laravel-id-obfuscator:^1.1
 php artisan obfuscator:install
 ```
 
-The `short-url`, `serial-a3d7`, `serial-feistel` and environment-installer examples
-require RC2 or later; the published core `1.1.0-rc.1` does not include them.
-Configurable letter/digit counts described below require RC3 or later.
-RC2 accepts only the default three-letter/seven-digit Feistel layout and does not
-accept the new `letter_count` / `digit_count` configuration fields.
-No custom repository is required. After a stable release is published, ordinary
-`composer require p5ych0/laravel-id-obfuscator:^1.1` needs no explicit core
-requirement. No private repository path
-or forced development stability is embedded in the package manifest.
+The compatible stable core is installed transitively. No custom repository,
+explicit core requirement or prerelease stability setting is needed. All examples
+below, including environment installation and all four Feistel layouts, are
+included in 1.1.0. Existing canonical candidate outputs are preserved.
 
 Laravel discovers the provider automatically. `obfuscator:install` creates
 configuration only when the file is absent. It does not edit `.env`, generate keys
@@ -547,7 +540,10 @@ $rule = new PublicIdExists(
 ```
 
 The existence rule performs one `exists()` query only after valid decoding and
-preserves global scopes. It does not authorize an action. Use ordinary `required`
+preserves global scopes. The callback adds a grouped set of `where`/`orWhere`
+predicates, ANDed with the decoded primary key. For example, allowing either of
+two projects still checks the supplied order; another matching order cannot make
+a missing or disallowed ID pass. It does not authorize an action. Use ordinary `required`
 and `nullable` rules to control presence. English and Ukrainian messages treat
 invalid and inaccessible IDs alike. For arrays, prefer the batch-query API over
 one existence rule per item. Never take a model class name from request input.
@@ -837,19 +833,20 @@ their own verification.
 
 ### Tests and coverage
 
-Recorded on **2026-12-18**, with PHP 8.5.13, PCOV 1.0.12 and PHPUnit 11.5.58:
+Recorded for **1.1.0** on **2026-12-18**, with PHP 8.5.13, PCOV 1.0.12 and PHPUnit 11.5.58:
 
 | Metric | Result |
 |---|---|
-| PHPUnit tests | 90 passing |
-| Assertions | 889 |
+| PHPUnit tests | 93 passing |
+| Assertions | 905 |
 | Line coverage | 94.17% (323/343) |
 | Coverage scope | All 19 PHP source files in `src/`; no vendor, core or test files |
 
-These measurements include the RC3 width additions. The coverage badge records
+These measurements include all four Feistel layouts, grouped existence
+constraints and blocked-Sqids validation/404 regressions. The coverage badge records
 this measured source snapshot; the Tests badge shows
 live public CI status for the repository's current revision. The independent
-adapter build resolves its matching core from the public GitHub repository.
+adapter build resolves its stable core from Packagist.
 PCOV measures line coverage, not branch or path coverage.
 
 In the monorepository, run the optional coverage container:

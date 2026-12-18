@@ -21,7 +21,7 @@ final readonly class PublicIdExists implements ValidationRule
             $model = new $this->modelClass();
             $query = $model->newQuery()->where($model->getQualifiedKeyName(), '=', $id);
             if ($this->constrain !== null) {
-                ($this->constrain)($query);
+                $query->where($this->constrain);
             }
             if ($query->exists()) {
                 return;

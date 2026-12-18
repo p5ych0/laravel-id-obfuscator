@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.0 - 2026-12-18
+
+- Publish the first stable release and require the stable core `^1.1`.
+- Group existence-rule predicates so `orWhere` cannot validate a different record.
+- Verify blocked Sqids input produces validation failure or route 404 without SQL,
+  while generation failures remain visible to operators.
+- Verify minimum dependencies, SQLite/PostgreSQL, cached installation and update
+  the measured test and coverage results.
+
+
 ## 1.1.0-rc.3
 
 - Document compact-code uniqueness, accepted typing mistakes and wrong-configuration
@@ -27,13 +37,13 @@
 - Require core RC2 or later for these new examples; published
   core `1.1.0-rc.1` does not include the three new drivers.
 
-## 1.1.0 - Unreleased
+## Initial structured-reference and utility development
 
 - Add bounded deterministic profile benchmarks with verified round trips and JSON measurements.
 - Add random alphabet generation for standalone RadixCodec use, without changing configured formats.
 - Preserve JSON and argument-error exit codes for missing required arguments and invalid command options.
 
-## 1.0.0 - Unreleased
+## Initial core and adapter development
 
 - Add explicit immutable model/profile mappings, provider discovery and configuration.
 - Add read-only public ID accessors, scoped route binding and batch Eloquent searches.
@@ -41,6 +51,6 @@
 - Add install, inspect, encode, decode and doctor commands with stable JSON/exit contracts.
 - Add SQLite/PostgreSQL Testbench integration and static analysis, including nested relationships, access restrictions, cache serialization and new-format version rollout/rollback.
 
-This is the adapter's first candidate release. UUIDv8 structured references belong to
+UUIDv8 structured references belong to
 the separate core API. The old Laracrypt API is not preserved; the restored
 compact and Feistel algorithms have explicit configuration contracts.

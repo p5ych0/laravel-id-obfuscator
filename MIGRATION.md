@@ -1,5 +1,18 @@
 # Format changes and rollback
 
+## From RC3 to stable 1.1.0
+
+Canonical codes and configuration fields remain unchanged. The stable adapter
+requires the stable core and no longer needs a prerelease stability exception.
+Sqids readers reject a code with no canonical encoding as `NonCanonicalCode`;
+writers still report `EncodingFailure`. Invalid or unexecutable blocklist patterns
+are never treated as an empty filter.
+
+`PublicIdExists` constraint callbacks supply grouped `where`/`orWhere` predicates.
+They restrict the decoded record and cannot make an unrelated record satisfy the
+rule. Keep tenant/global scopes and authorization policies in place.
+
+
 Keep the settings used for every issued code. Changing the writer is safe only
 when all readers know how to interpret both old and new codes. The migration
 mechanism depends on whether the format carries a version marker.
