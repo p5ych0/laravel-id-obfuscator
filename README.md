@@ -17,14 +17,14 @@ Project 7, order 42
 
 Laravel resolves the order through the project’s relationship. If order `42` belongs to project `7`, requesting it under project `8` returns a 404. Your policy still controls who can view the order.
 
-[Quick start](#quick-start) · [Versioned URLs](#versioned-model-urls) · [Packagist](https://packagist.org/packages/p5ych0/laravel-id-obfuscator) · [PHP core](https://github.com/p5ych0/id-obfuscator)
+[Quick start](#quick-start) · [Laravel Boost](#laravel-boost-optional) · [Versioned URLs](#versioned-model-urls) · [Packagist](https://packagist.org/packages/p5ych0/laravel-id-obfuscator) · [PHP core](https://github.com/p5ych0/id-obfuscator)
 
 ## Requirements and installation
 
 **Laravel 12 or 13 · 64-bit PHP 8.3+**. Composer installs the PHP core automatically.
 
 ```sh
-composer require p5ych0/laravel-id-obfuscator:^1.1
+composer require p5ych0/laravel-id-obfuscator:^1.3
 ```
 
 > **Migrating existing links?** In this example the compact code `157` resolves to order `458`. Keep legacy URLs such as `/orders/157` separate from public links such as `/orders/p/157`. The route selects the profile because compact codes carry no type or version. Preserve case and leading zeros.
@@ -91,6 +91,31 @@ assert($path === '/orders/p/' . $order->toPublicId());
 The paths are `/orders/p/pub_1_0492SWh6owAfZT` and `/orders/p/E09` respectively.
 Keep tenant scopes and policy checks in both cases. Obfuscation grants no access.
 See [one-time installer options](#one-time-installer-options) for the new options in 1.2.0.
+
+## Laravel Boost (optional)
+
+Since 1.3.0 the adapter ships [guidelines](resources/boost/guidelines/core.blade.php)
+and the [`p5ych0-laravel-id-obfuscator` skill](resources/boost/skills/p5ych0-laravel-id-obfuscator/SKILL.md)
+for [Laravel Boost](https://laravel.com/docs/boost). The adapter works without Boost.
+
+To set up Boost in your application, run these commands and select the package
+guidelines and skill when prompted.
+
+```sh
+composer require laravel/boost --dev
+php artisan boost:install
+```
+
+Already using Boost? Run `php artisan boost:update` interactively after upgrading
+the adapter. If `php artisan help boost:update` lists `--discover`, you can run
+`php artisan boost:update --discover` to include new resources. Rerun
+`php artisan boost:install` to change your selection.
+
+Try this prompt in your coding agent.
+
+> Use p5ych0-laravel-id-obfuscator to add public links for orders nested under
+> projects. Keep /orders/157 working for the original order. Test that an order
+> under the wrong project returns 404 and a denied policy returns 403.
 
 ## Overview
 

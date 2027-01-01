@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.0 - 2027-01-01
+
+- Ship optional Laravel Boost guidelines and the `p5ych0-laravel-id-obfuscator`
+  skill for scoped bindings, validation and migrations from numeric URLs.
+- Document how to discover the resources in a Laravel application and test Blade
+  rendering and skill metadata. Runtime behavior and dependencies are unchanged.
+
 ## 1.2.0 - 2026-12-18
 
 - Document the two installation paths, numeric-looking compact codes and scoped routes.
