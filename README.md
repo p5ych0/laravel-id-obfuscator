@@ -6,27 +6,30 @@
 [![Laravel](https://img.shields.io/badge/Laravel-12%20%7C%2013-FF2D20)](https://laravel.com/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-> **Warning. Some `short-url` codes look exactly like numeric IDs.** With the settings in this README, `"157"` decodes to order 458. If `/orders/157` used to open order 157, reusing that path for compact codes could open a different order. Keep existing numeric URLs and compact codes on separate paths when both are in use. Preserve case and leading zeros. The route determines the profile because `short-url` carries no type or version marker.
+**Use short public IDs in Laravel URLs while keeping integer keys in Eloquent.**
 
-[Packagist](https://packagist.org/packages/p5ych0/laravel-id-obfuscator) · [PHP core](https://github.com/p5ych0/id-obfuscator)
+The [scoped route example](#3-bind-a-scoped-route-and-authorize-the-result) encodes both the parent project and its order.
 
-**Public URLs and API IDs for Eloquent, without replacing your integer keys.**
+```text
+Project 7, order 42
+→ /projects/qvj/orders/E09
+```
+
+Laravel resolves the order through the project’s relationship. If order `42` belongs to project `7`, requesting it under project `8` returns a 404. Your policy still controls who can view the order.
+
+[Quick start](#quick-start) · [Versioned URLs](#versioned-model-urls) · [Packagist](https://packagist.org/packages/p5ych0/laravel-id-obfuscator) · [PHP core](https://github.com/p5ych0/id-obfuscator)
 
 ## Requirements and installation
 
-Use 64-bit PHP 8.3+ with Laravel 12 or 13 and matching Illuminate component
-versions. Composer installs `p5ych0/id-obfuscator:^1.1` automatically.
-The default format works without Sqids, GMP or BCMath.
+**Laravel 12 or 13 · 64-bit PHP 8.3+**. Composer installs the PHP core automatically.
 
 ```sh
 composer require p5ych0/laravel-id-obfuscator:^1.1
 ```
 
-Laravel discovers the provider automatically. Choose **one** setup below for a
-fresh application. Both are available in 1.1.0 and preserve any existing
-`config/id-obfuscator.php`. Running the other command later cannot switch formats.
-Neither edits `.env`, generates keys or creates migrations. The default template
-is also available through `vendor:publish --tag=id-obfuscator-config`.
+> **Migrating existing links?** In this example the compact code `157` resolves to order `458`. Keep legacy URLs such as `/orders/157` separate from public links such as `/orders/p/157`. The route selects the profile because compact codes carry no type or version. Preserve case and leading zeros.
+
+Laravel discovers the provider automatically. Choose **one** setup below for a fresh application. Both preserve an existing `config/id-obfuscator.php`. Running the other command later cannot switch formats. Neither edits `.env`, generates keys or creates migrations. The default template is also available through `vendor:publish --tag=id-obfuscator-config`.
 
 ### Option 1. Versioned links
 
